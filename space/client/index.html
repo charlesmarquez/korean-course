@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
+         lives outside the space's routes and fails auth. -->
+    <link rel="icon" href="data:," />
+    <title>Korean Course</title>
+    <!-- What shows until the app has arrived. The app goes on with the same square in the same place. -->
+    <style>
+      /* OPENING: written by scripts/package_space.mjs from app/index.src.html. Do not edit. */
+:root{color-scheme:light;--bg:#edf4ef;--card:#fcfefc;--ink:#1b2a24;--dim:#4d6158;--line:#a9cdb8;--main:#1d5a43;--on:#fff;--part:#174b8e;--partbg:#d6e5f6;--end:#6e4000;--endbg:#f8e3ae;--ok:#1d6b4c;--no:#bf2419;--nobg:#f9e3df;--ko:"Course Batang","AppleMyungjo","Apple SD Gothic Neo","Noto Serif KR",serif}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14201b;--card:#1b2a24;--ink:#e4ede7;--dim:#a5b9ae;--line:#3c5a4b;--main:#a8d8bf;--on:#10201a;--part:#cfe2ff;--partbg:#254a78;--end:#ffe2a6;--endbg:#574410;--ok:#8fd6b0;--no:#ff9a8d;--nobg:#3d211d}}
+.pen{display:flex;gap:12px;align-items:center}.geul{--ink1:var(--main);position:relative;flex:none;display:inline-block;width:38px;height:38px;box-sizing:border-box;border:1px solid var(--line);background:var(--card)}.red .geul{--ink1:var(--no)}
+.geul i{position:absolute;background:var(--ink1);border-radius:1px;width:var(--w);height:7%;left:var(--x);top:var(--y);transform-origin:left;animation:geulx 3.4s cubic-bezier(.3,0,.3,1) infinite backwards}.geul i:is(:nth-child(2),:nth-child(5),:nth-child(7)){width:7%;height:var(--w);transform-origin:top;animation-name:geuly}
+.geul i:nth-child(1){--x:23%;--y:9%;--w:54%}.geul i:nth-child(2){--x:70%;--y:9%;--w:24%;animation-delay:.18s}.geul i:nth-child(3){--x:9%;--y:42%;--w:82%;animation-delay:.36s}.geul i:nth-child(4){--x:23%;--y:56%;--w:54%;animation-delay:.58s}.geul i:nth-child(5){--x:70%;--y:56%;--w:20%;animation-delay:.76s}.geul i:nth-child(6){--x:23%;--y:70%;--w:54%;animation-delay:.92s}.geul i:nth-child(7){--x:23%;--y:70%;--w:20%;animation-delay:1.1s}.geul i:nth-child(8){--x:23%;--y:84%;--w:56%;animation-delay:1.26s}
+@keyframes geulx{0%{transform:scaleX(0)}6%,60%{transform:none;opacity:1}68%,100%{transform:none;opacity:0}}@keyframes geuly{0%{transform:scaleY(0)}6%,60%{transform:none;opacity:1}68%,100%{transform:none;opacity:0}}
+.opening{position:fixed;top:36%;left:20px;right:20px}.opening .pen{flex-direction:column;text-align:center}.opening .geul{width:64px;height:64px}
+@media (prefers-reduced-motion:reduce){.geul i{animation:none!important}}
+      /* OPENING END */
+    </style>
+    <script src="./src/main.tsx" type="module"></script>
+  </head>
+  <body>
+    <div
+      data-generated-space-root=""
+    ><div class="opening" role="status" aria-label="Opening your course"><div class="pen"><span class="geul" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></div></div>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "runtime": "typescript",
+  "platformVersion": 33,
+  "entry": "client/dist/index.html",
+  "name": "Korean Course v1.14.0",
+  "slug": "korean-course"
+}

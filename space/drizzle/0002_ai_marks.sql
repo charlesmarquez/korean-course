@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS ai_marks (
+  key TEXT PRIMARY KEY,
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  mark TEXT,
+  version INTEGER NOT NULL,
+  at INTEGER NOT NULL
+);

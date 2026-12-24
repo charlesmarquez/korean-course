@@ -1,0 +1,10 @@
+/* The course brings its own styles in course.ts. These pass its colors to Muse's page wrapper and hold the page still. */
+/* The extra pixel keeps the wrapper scrollable: iOS ignores overscroll-behavior on a scroller whose content fits. */
+[data-generated-space-root] > .hatch-space-root[data-hatch-space-root] { --text: var(--ink); min-height: calc(100% + 1px); background: var(--bg); color: var(--ink); }
+/* Only the wrapper scrolls, only up and down, and it stops dead at the ends. */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); }
+[data-generated-space-root] { overflow: hidden auto; overscroll-behavior: none; touch-action: pan-y; scroll-padding: 92px 0 16px; }
+[data-generated-space-root] :is(button, summary, a) { touch-action: pan-y; }
+/* The top bar stays put while a long lesson scrolls under it. */
+[data-generated-space-root] main { padding-top: 0; padding-bottom: calc(12px + var(--room, 0px)); } /* --room: set while typing, see App.tsx */
+[data-generated-space-root] header { position: sticky; top: 0; z-index: 5; padding-top: 4px; background: var(--bg); }
