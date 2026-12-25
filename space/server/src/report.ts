@@ -112,6 +112,6 @@ export async function writeReport(model: Model, db: Db, now: number): Promise<An
   const g = gather(db, now), prompt = reportPrompt(db, g), last = report.cards(db).at(-1);
   try {
     const body = tidyReport(Raw.parse(await model.complete(prompt, { schema: Raw, system: SYSTEM, timeout_secs: TIMEOUT })), g, prompt); if (!body) return null;
-    const at = new Date(now).toISOString(); return { id: "r" + now, no: (last?.no ?? 0) + 1, at, since: g.facts.since, facts: g.facts, ...body };
+    const at = new Date(now).toISOString(); return { id: "r" + now, no: (last?.no ?? 0) + 1, at, since: g.facts.since, facts: g.facts, ...body, parts: report.parts(LESSONS, db, g.facts, { ...body, at }) };
   } catch { return null; }
 }

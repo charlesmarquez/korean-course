@@ -7,7 +7,8 @@ import { script2 } from "./course/script2";
 import { script3 } from "./course/script3";
 import { script4 } from "./course/script4";
 import { script5 } from "./course/script5";
+import { script6 } from "./course/script6";
 
 export const style: string = style1 + style2;
 export const markup: string = markup1;
-export const script: string = script1 + script2 + script3 + script4 + script5;
+export const script: string = script1 + script2 + script3 + script4 + script5 + script6;

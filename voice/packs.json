@@ -1,0 +1,61 @@
+{
+ "voice": "avocado_v2:MAI_01_ko_kr",
+ "files": [
+  {
+   "name": "listening-3bdc8ca678.krv.br",
+   "tag": "voice-1",
+   "list": "listening",
+   "lines": 504,
+   "size": 7635872,
+   "sha256": "3bdc8ca678dbaad7761913f39f4fc7e0e4f1b63a25d36974991e65aadf9e5cb2"
+  },
+  {
+   "name": "lessons-d547d495a3.krv.br",
+   "tag": "voice-1",
+   "list": "lessons",
+   "lines": 1518,
+   "size": 11717785,
+   "sha256": "d547d495a354b2cc9f7fcee90c737196b19a0242b31f5b0dd2556f1463fd67ec"
+  },
+  {
+   "name": "story-6a0978f256.krv.br",
+   "tag": "voice-1",
+   "list": "story",
+   "lines": 542,
+   "size": 7753108,
+   "sha256": "6a0978f2568344ad0181d32a0b498ace476fddd92ece470672bcc2a9ece3933b"
+  },
+  {
+   "name": "roots-f4206966e3.krv.br",
+   "tag": "voice-1",
+   "list": "roots",
+   "lines": 248,
+   "size": 1171352,
+   "sha256": "f4206966e3aa628bcd11b4f75cf340f501136a69486c3eadaaa475c88eba7bc9"
+  },
+  {
+   "name": "daily-d2fadeaea6.krv.br",
+   "tag": "voice-1",
+   "list": "daily",
+   "lines": 2310,
+   "size": 13659238,
+   "sha256": "d2fadeaea608fb0f9ad6c4b73f1d4c48043c2f7d0a76132ae224a63ed3eb08d0"
+  },
+  {
+   "name": "daily-1b9ce84be4.krv.br",
+   "tag": "voice-1",
+   "list": "daily",
+   "lines": 1726,
+   "size": 25039354,
+   "sha256": "1b9ce84be485ed8b4e93dfd1ffe6803a71a51e317c08e18b64dd69d7b9022474"
+  },
+  {
+   "name": "daily-397b26e7d1.krv.br",
+   "tag": "voice-1",
+   "list": "daily",
+   "lines": 377,
+   "size": 7893401,
+   "sha256": "397b26e7d1aba1034dfc54b260de6e08726310843d4ec8dc60ea40807c5347d4"
+  }
+ ]
+}

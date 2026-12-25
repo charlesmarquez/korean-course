@@ -4,7 +4,7 @@ import * as schema from "./schema";
 import { openDesk, saveDesk } from "./desk";
 import { DAILY, keyOf, Mark, secondOpinion, VERSION } from "./marker";
 import { About, Message, reply, TALK_DAILY, TALK_VERSION } from "./teacher";
-import { courseStatus, mergeSave, SAVE_KEYS, APP_VERSION } from "./save";
+import { courseStatus, mergeSave, SAVE_KEYS, APP_VERSION, packClips } from "./save";
 import { argueIt, argueKey, Argument, Brief, briefIt, briefKey, Criterion, HANDIN_DAILY, HANDIN_VERSION, Level, markIt, markKey, Mark as HandinMark } from "./handin";
 import { TRIAL } from "./trial";
 import { LESSONS, report } from "./facts";
@@ -53,14 +53,30 @@ async function acceptedAnswers(db: Db): Promise<{ question: string; answer: stri
   return rows.filter((r) => Mark.parse(JSON.parse(r.mark!)).verdict === "right").map((r) => ({ question: r.question, answer: r.answer }));
 }
 const VOICE = "course.voice"; // the recorded lines: id and size
+const CLIP = /^gp-[0-9a-z]{4,14}$/, WANTED = "course.voicewanted", VOICE_BATCH = 40, VOICE_TRIES = 2; // lines in one recording run, and how often a line is tried in a week: the speech tool refuses a few words every time
+type Wanted = { text: string; at: number; start?: string; failed?: boolean | null; done?: number | null; tries?: number };
+// Adds to a list in one step of the database, so two runs that write at once keep each other's lines
+const patch = (db: Db, key: string, add: Record<string, unknown>) => { const updatedAt = new Date(); return db.insert(schema.kv).values({ key, value: JSON.stringify(add), updatedAt }).onConflictDoUpdate({ target: schema.kv.key, set: { value: sql`json_patch(CASE WHEN json_valid(${schema.kv.value}) THEN ${schema.kv.value} ELSE '{}' END, excluded.value)`, updatedAt } }); };
+// The lines are recorded four at a time, and any that failed once more by itself. The pack is the one unpack() reads
+const recordNew = (lines: { id: string; text: string }[], at: number) => `Record ${lines.length} short Korean ${lines.length > 1 ? "lines" : "line"} for the Space with slug korean-course and store them. The learner is waiting for them on the screen, so do only this, at once, and send no message to the user.
+1. Run this in your shell, as it is:
+mkdir -p ~/workspace/korean-course-voice/${at} && cd ~/workspace/korean-course-voice/${at}
+rec() { [ -s "$1.mp3" ] || /opt/hatch/bin/tts speak --text "$2" --voice avocado_v2:MAI_01_ko_kr --language ko --format mp3 --speed 100 --output "$PWD/$1.mp3"; }
+${lines.map((l, i) => `rec ${l.id} '${l.text}' &${i % 4 === 3 || i === lines.length - 1 ? "\nwait" : ""}`).join("\n")}
+${lines.map((l) => `rec ${l.id} '${l.text}'`).join("\n")}
+node -e 'const f=require("fs"),a=process.argv.slice(1).filter(i=>f.existsSync(i+".mp3")).map(i=>[i,f.readFileSync(i+".mp3")]),l=Buffer.from(JSON.stringify(a.map(([i,b])=>[i,b.length]))),n=Buffer.alloc(4);n.writeUInt32LE(l.length);f.writeFileSync("pack.bin",Buffer.concat([Buffer.from("KRV1"),n,l,...a.map(x=>x[1])]))' ${lines.map((l) => l.id).join(" ")}
+echo "$PWD/pack.bin"
+2. Call the Space's action voice_add with {"data": {"$file": "<the path it printed>"}}. Leave the files as the tool made them: their hidden AI mark has to stay.
+If a step fails, try it once more, then stop.`;
+const mp3 = (b: Uint8Array, id: string) => { if (b.length < 100 || b.length > 600_000 || !((b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xff && (b[1]! & 0xe0) === 0xe0))) throw new Error(`voice_add: ${id} is not an MP3 file of 100 to 600,000 bytes`); return b; };
 const fromBase64 = (data: string) => { const t = atob(data), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
 // A pack: "KRV1", the length of its list in 4 bytes, the list as JSON [[id, size], ...], then the MP3 files one after another
 function unpack(b: Uint8Array): { id: string; bytes: Uint8Array }[] {
   const wrong = (why: string) => new Error("voice_add: " + why);
   if (new TextDecoder().decode(b.subarray(0, 4)) !== "KRV1" || b.length < 8) throw wrong("not a pack file");
-  const n = new DataView(b.buffer, b.byteOffset).getUint32(4, true), list = z.array(z.tuple([z.string().regex(/^gp-[0-9a-z]{4,14}$/), z.number().int().min(100).max(300_000)])).min(1).max(600).parse(JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + n))));
+  const n = new DataView(b.buffer, b.byteOffset).getUint32(4, true), list = z.array(z.tuple([z.string().regex(CLIP), z.number().int().min(100).max(600_000)])).min(1).max(600).parse(JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + n))));
   let at = 8 + n;
-  const out = list.map(([id, size]) => { const bytes = b.slice(at, at + size); at += size; if (!((bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0))) throw wrong(id + " is not an MP3 file"); return { id, bytes }; });
+  const out = list.map(([id, size]) => { const bytes = b.slice(at, at + size); at += size; return { id, bytes: mp3(bytes, id) }; });
   if (at !== b.length) throw wrong("the pack is cut off or too long");
   return out;
 }
@@ -84,6 +100,7 @@ export const Actions = {
     response: z.object({ values: z.record(z.string(), z.any()), answers: z.array(z.object({ question: z.string(), answer: z.string() })) }),
     async handler(ctx) {
       const db = dbOf(ctx), [had, answers] = await Promise.all([values(db, OPEN_KEYS), acceptedAnswers(db)]);
+      if (had[VOICE]) had[VOICE] = packClips(had[VOICE]); // only the names, packed: with 7,000 recordings the whole list is 150 KB
       return { values: Object.fromEntries(OPEN_KEYS.map((k) => [k, had[k] ?? null])), answers };
     },
   }),
@@ -254,15 +271,34 @@ export const Actions = {
     },
   }),
 
+  voice_want: defineAction({
+    description: "Asks for recordings of Korean lines the app has just shown: starts one Muse run that records them and stores them with voice_add. Returns at once. state is recorded, asked or failed. Called again with the same lines, it only says how far they are.",
+    request: z.object({ lines: z.array(z.object({ id: z.string().regex(CLIP), text: z.string().trim().max(120).regex(/^[가-힣0-9 .,!?…]*[가-힣][가-힣0-9 .,!?…]*$/) })).min(1).max(VOICE_BATCH) }), // nothing but Korean, because it goes into a command
+    response: z.object({ lines: z.array(z.object({ id: z.string(), state: z.enum(["recorded", "asked", "failed"]), bytes: z.number().nullable(), after_ms: z.number().nullable() })) }),
+    async handler(ctx, args) {
+      const db = dbOf(ctx), now = Date.now(), had = await values(db, [VOICE, WANTED]), clips = (had[VOICE] ?? {}) as Record<string, number>, wanted = (had[WANTED] ?? {}) as Record<string, Wanted>, lines = [...new Map(args.lines.map((l) => [l.id, l])).values()];
+      const busy = (w?: Wanted) => !!w && !w.failed && now - w.at < 15 * 60e3, stale = (w: Wanted) => now - w.at > 7 * 864e5, tries = (id: string) => { const w = wanted[id]; return !w || w.done || stale(w) ? 0 : w.tries ?? 1; }, fresh = lines.filter((l) => !clips[l.id] && !busy(wanted[l.id]) && tries(l.id) < VOICE_TRIES); let failed = false;
+      if (fresh.length) {
+        const old = Object.keys(wanted).filter((k) => stale(wanted[k]!)), note = (more: object, spent = 1) => patch(db, WANTED, Object.fromEntries(fresh.map((l) => [l.id, { text: l.text, at: now, failed: null, done: null, tries: tries(l.id) + spent, ...more }])));
+        await patch(db, WANTED, Object.fromEntries(old.map((k) => [k, null]))); await note({}); // written down first, so a second call can't start a second run
+        try { await ctx.agent.spawnTask(recordNew(fresh, now), { dedupeKey: `voice-${now}-${fresh[0]!.id}` }); } catch (e) { failed = true; await note({ failed: true, start: String(e).slice(0, 300) }, 0); }
+      }
+      const asked = new Set(failed ? [] : fresh.map((l) => l.id));
+      return { lines: lines.map(({ id }) => ({ id, state: clips[id] ? "recorded" as const : busy(wanted[id]) || asked.has(id) ? "asked" as const : "failed" as const, bytes: clips[id] ?? null, after_ms: wanted[id]?.done ? wanted[id]!.done! - wanted[id]!.at : null })) };
+    },
+  }),
+
   voice_add: defineAction({
-    description: "Stores recorded lines of the listening stage and lists them for the app. data is one pack file from scripts/record_voice.mjs, in base64. All of the pack is stored, or none is listed. The same line again replaces its recording. For release tasks only.",
-    request: z.object({ data: z.base64().min(100).max(6_000_000) }),
+    description: "Stores recorded lines and lists them for the app. data is one pack file from scripts/record_voice.mjs, in base64, or with id one MP3 file. All of the pack is stored, or none is listed. The same line again replaces its recording. For release tasks and the runs voice_want starts.",
+    request: z.object({ id: z.string().regex(CLIP).optional(), data: z.base64().min(100).max(6_000_000) }),
     response: z.object({ added: z.number(), added_bytes: z.number(), lines: z.number(), total_bytes: z.number() }),
     async handler(ctx, args) {
-      const clips = unpack(fromBase64(args.data)), updatedAt = new Date(), db = dbOf(ctx);
+      const file = fromBase64(args.data), clips = args.id ? [{ id: args.id, bytes: mp3(file, args.id) }] : unpack(file), db = dbOf(ctx);
       for (const c of clips) await ctx.blobs.put(`audio-${c.id}.mp3`, c.bytes, { contentType: "audio/mpeg" }); // stored before they are listed, so the app never asks for a file that isn't there
-      const value = JSON.stringify(Object.fromEntries(clips.map((c) => [c.id, c.bytes.length]))), sum = (o: number[]) => o.reduce((a, b) => a + b, 0);
-      await db.insert(schema.kv).values({ key: VOICE, value, updatedAt }).onConflictDoUpdate({ target: schema.kv.key, set: { value: sql`json_patch(CASE WHEN json_valid(${schema.kv.value}) THEN ${schema.kv.value} ELSE '{}' END, excluded.value)`, updatedAt } }); // the database adds them to the list in one step, so two runs that store at once keep each other's lines
+      const sum = (o: number[]) => o.reduce((a, b) => a + b, 0), done = Date.now(); await patch(db, VOICE, Object.fromEntries(clips.map((c) => [c.id, c.bytes.length])));
+      const wanted = ((await values(db, [WANTED]))[WANTED] ?? {}) as Record<string, Wanted>, came = clips.filter((c) => wanted[c.id] && !wanted[c.id]!.done); if (came.length) await patch(db, WANTED, Object.fromEntries(came.map((c) => [c.id, { done }])));
+      const run = came.length === clips.length && !args.id ? wanted[came[0]!.id]!.at : 0, left = Object.keys(wanted).filter((k) => run && wanted[k]!.at === run && !wanted[k]!.done && !clips.some((c) => c.id === k)); // the pack of a run voice_want started: what isn't in it was refused twice, so the app stops waiting
+      if (left.length) await patch(db, WANTED, Object.fromEntries(left.map((k) => [k, { failed: true, tries: VOICE_TRIES }])));
       const all = (await values(db, [VOICE]))[VOICE] as Record<string, number>;
       return { added: clips.length, added_bytes: sum(clips.map((c) => c.bytes.length)), lines: Object.keys(all).length, total_bytes: sum(Object.values(all)) };
     },
