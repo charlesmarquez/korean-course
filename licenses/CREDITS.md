@@ -1,5 +1,7 @@
 # Credits
 
+The course is by [charlesmarquez](https://github.com/charlesmarquez), made with Claude and Muse.
+
 Work by other people that is in this course, or that it was made with. Each part stays under its own terms.
 
 | Part | From | Licence |
