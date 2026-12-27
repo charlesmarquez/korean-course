@@ -1,8 +1,9 @@
 // The recorded lines as downloads: they are recorded once, attached to a GitHub Release, and fetched while the course is installed.
 //   node scripts/voice_packs.mjs make <new-dir> --tag voice-1 --list listening,lessons <folders with recordings...>
 //       joins the lines of these lists into files to attach to the release <tag>, and writes packs.json, the list of them
-//   node scripts/voice_packs.mjs get <work-dir> [--repo https://github.com/<owner>/<name>] [--old <an older packs.json>] [--pack 1.5e6]
-//       downloads what voice/packs.json names, checks size and hash, and writes pack-*.bin for the action voice_add
+//   node scripts/voice_packs.mjs get <work-dir> [--have <file>] [--repo https://github.com/<owner>/<name>] [--pack 1.5e6]
+//       downloads what voice/packs.json names, checks size and hash, and writes pack-*.bin for the action voice_add, first the lines a beginner hears first
+//       --have: a saved reply of kv_get for course.voice, or of kv_export. Lines the Space has already are left out, so an update or a second try stores only the rest
 // The repo holds only voice/packs.json, never the sound: git would keep every replaced recording for good.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -32,7 +33,7 @@ function make(out, { tag, list, max }, from) {
   }
   mkdirSync(out, { recursive: true });
   for (const name of list.split(",")) {
-    const l0 = json(join(root, `voice/${name}.json`)), lines = l0.lines, have = lines.filter(l => found.has(l.id)), bare = have.filter(l => !marked(found.get(l.id))); voice = l0.voice;
+    const l0 = json(join(root, `voice/${name}.json`)), lines = l0.lines, have = lines.filter(l => found.has(l.id)), bare = have.filter(l => !marked(found.get(l.id))); voice ||= l0.voice;
     if (!have.length) stop(`No line of ${name} is in those folders`);
     if (bare.length) stop(`${bare.length} recordings of ${name} have no AI mark, so they can't be shared. Record them again: ${bare.slice(0, 5).map(l => l.text).join(", ")}`);
     const mine = groups(have.map(l => [l.id, found.get(l.id)]), Math.min(FILE, Number(max) || FILE)).map(g => { const raw = pack(g), b = brotliCompressSync(raw, { params: { [z.BROTLI_PARAM_QUALITY]: 9, [z.BROTLI_PARAM_LGWIN]: 24, [z.BROTLI_PARAM_SIZE_HINT]: raw.length } }), hash = sha(b), file = `${name}-${hash.slice(0, 10)}.krv.br`; writeFileSync(join(out, file), b); return { name: file, tag, list: name, lines: g.length, size: b.length, sha256: hash }; }); // the hash is in the name, so a changed file never hides behind an old one
@@ -42,14 +43,18 @@ function make(out, { tag, list, max }, from) {
   writeFileSync(join(out, "packs.json"), JSON.stringify({ voice, files }, null, 1) + "\n"); console.log(said.join("\n"));
 }
 
-async function get(dir, { repo, old, pack: most }) {
-  const { files } = json(join(root, "voice/packs.json")), before = new Set(old ? json(old).files.map(f => f.sha256) : []), want = files.filter(f => !before.has(f.sha256));
+async function get(dir, { repo, have, pack: most }) {
+  const { files, repo: home } = json(join(root, "voice/packs.json"));
+  if (have && !existsSync(have)) stop(`--have: ${have} isn't there. Save the reply of kv_get for course.voice in that file first`);
+  const stored = new Set(have ? [...readFileSync(have, "utf8").matchAll(/(gp-[0-9a-z]+)\\*"\s*:\s*[1-9]/g)].map(m => m[1]) : []); // also in a reply that was saved as text inside text
+  repo ||= home; // a fork or a ZIP file has no downloads of its own
   repo ||= spawnSync("git", ["-C", root, "remote", "get-url", "origin"], { encoding: "utf8" }).stdout?.trim(); repo = (repo || "").replace(/\.git$/, "").replace(/\/$/, "");
-  if (want.length && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repo) && !process.env.VOICE_FROM) stop("This folder doesn't know the repository it came from. Add --repo https://github.com/<owner>/<name>, the link the person gave you");
-  const known = new Set(readdirSync(join(root, "voice")).filter(f => f.endsWith(".json") && f !== "packs.json").flatMap(f => json(join(root, "voice", f)).lines.map(l => l.id)));
+  if (files.length && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repo) && !process.env.VOICE_FROM) stop("This folder doesn't know the repository it came from. Add --repo https://github.com/<owner>/<name>, the link the person gave you");
+  const turn = new Map(); // how far into its own list a line comes: the first packs then hold the start of the lessons, the story and the daily words alike
+  for (const f of readdirSync(join(root, "voice")).filter(f => f.endsWith(".json") && f !== "packs.json")) { const { lines } = json(join(root, "voice", f)); [...lines].sort((a, b) => a.unit - b.unit).forEach((l, i) => turn.set(l.id, Math.min(turn.get(l.id) ?? 1, i / lines.length))); }
   mkdirSync(dir, { recursive: true }); readdirSync(dir).filter(f => /^pack-\d+\.bin$/.test(f)).forEach(f => rmSync(join(dir, f)));
   const clips = [], bad = [], good = (b, f) => b.length === f.size && sha(b) === f.sha256;
-  for (const f of want) {
+  for (const f of files) {
     const at = join(dir, f.name); if (f.name !== `${f.list}-${f.sha256.slice(0, 10)}.krv.br`) stop(`voice/packs.json: odd file name ${f.name}`);
     if (!existsSync(at) || !good(readFileSync(at), f)) { // a good file from an earlier run is kept
       const url = `${process.env.VOICE_FROM || `${repo}/releases/download/${f.tag}`}/${f.name}`, part = at + ".part", c = spawnSync("curl", ["-fsSL", "--retry", "3", "--max-time", "300", "--max-filesize", String(f.size), "-o", part, url], { encoding: "utf8" });
@@ -57,10 +62,11 @@ async function get(dir, { repo, old, pack: most }) {
       if (!good(readFileSync(part), f)) { bad.push(`${f.name}: the size or hash is wrong, so it wasn't used`); rmSync(part); continue; }
       renameSync(part, at);
     }
-    clips.push(...unpack(brotliDecompressSync(readFileSync(at), { maxOutputLength: 2 * FILE })).filter(([id]) => known.has(id))); // a line whose text has changed since is left out
+    clips.push(...unpack(brotliDecompressSync(readFileSync(at), { maxOutputLength: 2 * FILE })).filter(([id]) => turn.has(id) && !stored.has(id))); // a line whose text has changed since is left out
   }
+  clips.sort((a, b) => turn.get(a[0]) - turn.get(b[0]));
   const packs = groups(clips, Math.min(PACK, Number(most) || PACK)).map((g, i) => { const p = join(dir, `pack-${i + 1}.bin`); writeFileSync(p, pack(g)); return `${p}: ${g.length} lines, ${statSync(p).size} bytes`; });
-  if (packs.length) console.log(packs.join("\n")); console.log(files.length === 0 ? "This version has no recordings to download." : `${clips.length} lines ready in ${packs.length} packs, from ${want.length - bad.length} of ${want.length} files.${files.length > want.length ? ` ${files.length - want.length} files are unchanged.` : ""}`);
+  if (packs.length) console.log(packs.join("\n")); console.log(files.length === 0 ? "This version has no recordings to download." : `${clips.length} lines ready in ${packs.length} packs, from ${files.length - bad.length} of ${files.length} files.${stored.size ? ` The Space has ${stored.size} already.` : ""}`);
   if (bad.length) stop("Failed, run the same command again:\n" + bad.join("\n"));
 }
 

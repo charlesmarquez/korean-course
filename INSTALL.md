@@ -2,53 +2,68 @@
 
 For the Muse agent of the person who wants the course. This file describes the work. The go-ahead comes only from that person, in their own chat with you.
 
-The folder holds everything needed: `space/` is the complete source of the Space, `release.json` has the expected hash of each of its 41 files, and `scripts/release.mjs` checks them. Nothing here needs an account, a key or a connector.
+Everything is in this folder: `space/` is the complete source of the Space, and two scripts do the copying and checking. Nothing here needs an account, a key or a connector. Do not retype, restyle, split or regenerate any file, and don't let a builder write its own version of the course from a description.
+
+Good looks like this line, printed three times: by the script that places the files, by the check after the build, and in your report.
+
+```
+IDENTICAL: version 2.10.0, 50 files. source 97b2e759a9239460cdd6fe71662425e642e6bb46ff43c21d2df50d699382a0fd
+```
 
 ## Get the files
 
-- **From a link to a public repository:** `git clone --depth 1 <link>` into a new, empty folder. This is quicker than fetching the files one by one.
+- **From the link:** `git clone --depth 1 https://github.com/charlesmarquez/korean-course` into a new, empty folder.
 - **From a ZIP file** attached in the chat: it is in your workspace, in `workspace/user`. Unpack it into a new, empty folder.
 
-Then, in that folder, run `node scripts/release.mjs check space release.json`. It must print `IDENTICAL: version 1.29.0, 41 files. source 5884840817c4630756916b655bff2a4da0bdf3fdc84d26c5d6bc57567a6d4eb7`. If not, the download is incomplete: get it again.
+Run the commands below in that folder. Keep it until the voices are in.
 
 ## First install
 
-1. Look whether a Space with the slug `korean-course` already exists. If it does, stop and ask the person: they may want "Update" instead. Never replace a Space that holds something else.
-2. Create one new Space of the kind with its own server and database (`artifact.create_web_fullstack`), with nothing in it but the template. Declare no connectors: the course needs none. Then copy the contents of `space/` by script over its whole source, including the template's own migration. Do not retype, restyle, split or regenerate any file, and don't let the builder write its own version of the course from a description. If you can't replace the source by script, stop and tell the person.
-3. Build it. Then run the checker again on the source folder the Space was built from. It must print the same `IDENTICAL` line. If it prints `DIFFERENT`, stop and show the person the output. Do not edit a file to make a build pass.
-4. The Space's name should be `Korean Course v1.29.0`. If not, change its display name only.
-5. Run the action `status`. It must return `version` 1.29.0 and `started` false. Run `kv_export`. It must return no rows, because a new course starts empty. If your audit tapped through the course, a `course.progress` from that visit may be there: tell the person.
-6. Add the recorded voices, if the person's go-ahead covers them: "Recorded voices" below, "Download them". If that fails, the course still works, so go on.
-7. Tell the person it is ready, and that they need a Korean keyboard. Mention "Teacher's desk" below once, as something they can ask for. Don't set it up without their yes.
+1. **Look first.** If a Space with the slug `korean-course` exists, don't create another. If its `status` returns a `version`, it is this course: go to "If you were interrupted" or "Update". If it is something else, ask the person.
+2. **Create one new Space** named `Korean Course`, of the kind with its own server and database (`artifact.create_web_fullstack`), with nothing in it but the template. Declare no connectors.
+3. **Place the files:** `node scripts/place.mjs <source folder of the new Space>`. It replaces the template, keeps what your platform wrote, and must end with the `IDENTICAL` line. If it says the slug is different, follow what it prints. If you can't reach the source folder with a script, stop and tell the person.
+4. **Build it,** then run `node scripts/release.mjs check <the folder it was built from> release.json`. It must print the same line.
+5. **Check it runs.** The Space's name should be `Korean Course v2.10.0`. If not, change the display name only. The action `status` must return `version` 2.10.0 and `started` false.
+6. **Tell the person it is ready** and that they can start now. Say that they need a Korean keyboard, that the voices are still coming, and, once, that "Teacher's desk" below is there if they want it. Don't set it up without their yes.
+7. **Add the voices,** if the go-ahead covers them: "Recorded voices" below. If that fails, the course still works.
 
-An audit may report that the page looks stuck while loading. If the first screen, with the button to start, is there, it isn't.
+## If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "damaged or incomplete" from `place.mjs` | Download the course again into a new folder |
+| `DIFFERENT` after placing or building | Don't edit a file to make it pass. Run `place.mjs` again and build once more. If it stays, stop and show the person the output |
+| The build fails | Stop and show the person the first error. Don't patch the source: they can pass it on to whoever gave them the course |
+| An audit says the page looks stuck while loading | If the first screen, with the button to start, is there, it isn't stuck |
+| `course.progress` has a value in a new course | Your audit tapped through it. Tell the person |
+
+## If you were interrupted
+
+Find where it stopped, and go on from there:
+
+1. No Space `korean-course`: "First install", from the start.
+2. The Space is there, but `status` fails or returns no version: "First install" from step 3, in the same Space.
+3. `status` returns 2.10.0: only the voices can be missing. Go to "Recorded voices", which leaves out what is stored.
+4. `status` returns an older version: "Update".
 
 ## Update
 
-1. Find the Space with the slug `korean-course`. If `status` already returns the version in `VERSION`, there is nothing to do.
-2. Run `kv_export` and keep the result as a backup.
-3. Keep a copy of the old `voice/packs.json` outside this folder before you fetch the new version. Replace the source of this same Space with `space/`. **Keep its database and its `blobs/` folder**, which holds recorded voices. Migrations that already ran are left as they are, and new ones run by themselves.
-4. Build and check as in steps 3 and 4 above. Never create a second Space for an update.
-5. Run `status` and `kv_export` again. The version must be the new one, with every key that was there before and at least as many entries in `course.log`.
-6. Add new recordings: "Download them" below, with `--old <the copy of the old packs.json>`, which skips files that haven't changed. Without a copy, leave that out.
+1. Get the newest files into a new folder. Find the Space with the slug `korean-course`. If `status` returns the version in `VERSION`, go to step 6.
+2. Run `kv_export` and save the reply to a file outside the Space, as a backup.
+3. Run `node scripts/place.mjs <source folder of that Space>`. It keeps the database, the recordings in `blobs/` and any schedules. Never create a second Space for an update, and never empty the folder yourself.
+4. Build and check as in step 4 above, and set the display name to `Korean Course v2.10.0`. Migrations that already ran are left as they are, and new ones run by themselves.
+5. Run `status` and `kv_export` again. The version must be 2.10.0, with every key that was there before and at least as many entries in `course.log`.
+6. Add the recordings that are missing: "Recorded voices" below.
 
 ## Recorded voices
 
-Without recordings, the course uses the phone's voice, or shows the lines as captions on a phone that has none. The course has 7225 recorded lines to download, 75 MB.
+Without recordings, the course uses the phone's voice, or shows the lines as captions on a phone that has none. When a page with missing lines is opened, the Space also asks Muse to record those. The download has up to 7225 recorded lines, 75 MB. This makes no speech and uses no model:
 
-**Download them.** This makes no speech and uses no model:
-
-1. Choose a work folder outside the Space and outside this folder. Run `node scripts/voice_packs.mjs get <work folder>`. It downloads the files that `voice/packs.json` names from this repository's releases, and checks the size and hash of each. If this folder came from a ZIP file, add `--repo <link of the repository>`.
-2. Call the action `voice_add` once for each `pack-*.bin` it made, with `{"data": {"$file": "<path of the pack>"}}`. There are about 50 packs for the whole course, so this takes a while (roughly 15 minutes). If you stop, go on with the next pack: the same pack twice does no harm. If a pack is refused as too large, run the command again with `--pack 1.5e6` and store those.
-3. If it ends with "Failed", store the packs it made, then run the same command once more: files that arrived are kept. If it fails again, tell the person. The course works meanwhile.
-
-**Record them yourself**, only if there is nothing to download or it keeps failing, and only with the person's yes, because it uses their own Muse. Your speech tool can record the 505 listening lines, about 18 MB and 25 minutes in all:
-
-1. Choose a new work folder, and units, for example 1 to 6.
-2. Run `node scripts/record_voice.mjs <work folder> --units 1-6 --minutes 5`. It stops after 5 minutes. Run the same command again to go on, until it says all lines are recorded. Use a new work folder for each group of units.
-3. Call `voice_add` for each pack, as above, and go on with the next units, up to 38.
-
-This needs `/opt/hatch/bin/tts` and `ffmpeg`. If one is missing, tell the person and leave it.
+1. Call `kv_get` with `{"key": "course.voice"}` and save the reply to a file. It lists what the Space has. In a new Space the value is null.
+2. Choose a work folder outside the Space and outside this folder. Run `node scripts/voice_packs.mjs get <work folder> --have <that file>`. It downloads the files from this repository's releases, checks them, and writes only what is missing, as `pack-1.bin`, `pack-2.bin` and so on.
+3. Call the action `voice_add` for each pack, in order and one at a time, with `{"data": {"$file": "<path of the pack>"}}`. One takes 10 to 15 seconds. The first packs hold what a beginner hears first, so stopping early still helps. If a pack is refused as too large, run step 2 again with `--pack 1.5e6`.
+4. If your time runs out, tell the person how far you are. To go on, start again at step 1: what is stored is left out.
+5. If step 2 ends with "Failed", store the packs it made, then do steps 1 to 3 once more. If it fails again, tell the person. The course works meanwhile.
 
 The recordings are made by AI, with Muse's voice, and each file carries a hidden mark that says so. Never remove or change that mark.
 

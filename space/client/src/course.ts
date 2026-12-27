@@ -8,7 +8,15 @@ import { script3 } from "./course/script3";
 import { script4 } from "./course/script4";
 import { script5 } from "./course/script5";
 import { script6 } from "./course/script6";
+import { script7 } from "./course/script7";
+import { script8 } from "./course/script8";
+import { script9 } from "./course/script9";
+import { script10 } from "./course/script10";
+import { script11 } from "./course/script11";
+import { script12 } from "./course/script12";
+import { script13 } from "./course/script13";
+import { script14 } from "./course/script14";
 
 export const style: string = style1 + style2;
 export const markup: string = markup1;
-export const script: string = script1 + script2 + script3 + script4 + script5 + script6;
+export const script: string = script1 + script2 + script3 + script4 + script5 + script6 + script7 + script8 + script9 + script10 + script11 + script12 + script13 + script14;

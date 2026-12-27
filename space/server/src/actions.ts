@@ -3,6 +3,7 @@ import { and, count, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-
 import * as schema from "./schema";
 import { openDesk, saveDesk } from "./desk";
 import { DAILY, keyOf, Mark, secondOpinion, VERSION } from "./marker";
+import { Meaning, MEANING_DAILY, MEANING_VERSION, meaningKey, sameMeaning } from "./meaning";
 import { About, Message, reply, TALK_DAILY, TALK_VERSION } from "./teacher";
 import { courseStatus, mergeSave, SAVE_KEYS, APP_VERSION, packClips } from "./save";
 import { argueIt, argueKey, Argument, Brief, briefIt, briefKey, Criterion, HANDIN_DAILY, HANDIN_VERSION, Level, markIt, markKey, Mark as HandinMark } from "./handin";
@@ -28,7 +29,7 @@ async function keep(db: Db, key: string, kind: string, input: unknown, result: u
 }
 
 // Seconds before a late reply is asked for a second time: later than 9 in 10 replies took, so few calls are doubled. Measured in Muse, see docs/design.md
-const LATE = { second_opinion: 5.5, ask: 20, hand_in: 20, hand_in_argue: 18, hand_in_brief: 20 };
+const LATE = { second_opinion: 5.5, meaning: 5.5, ask: 20, hand_in: 20, hand_in_argue: 18, hand_in_brief: 20 };
 
 async function timed<T>(db: Db, kind: string, call: Promise<T | null>): Promise<T | null> { // notes how a call went. The note can fail without losing the answer
   const at = new Date(), result = await call;
@@ -58,27 +59,29 @@ type Wanted = { text: string; at: number; start?: string; failed?: boolean | nul
 // Adds to a list in one step of the database, so two runs that write at once keep each other's lines
 const patch = (db: Db, key: string, add: Record<string, unknown>) => { const updatedAt = new Date(); return db.insert(schema.kv).values({ key, value: JSON.stringify(add), updatedAt }).onConflictDoUpdate({ target: schema.kv.key, set: { value: sql`json_patch(CASE WHEN json_valid(${schema.kv.value}) THEN ${schema.kv.value} ELSE '{}' END, excluded.value)`, updatedAt } }); };
 // The lines are recorded four at a time, and any that failed once more by itself. The pack is the one unpack() reads
+// The speech tool refuses some short lines, such as 주말, as "a language it doesn't support", but takes them in one of these spellings, which sound the same. The same list as in scripts/record_voice.mjs
+const spellings = (t: string) => { const end = t.match(/[.?!…]*$/)![0], bare = t.slice(0, t.length - end.length); return [...new Set([`"${bare}${end || "."}"`, t.replace(/ /g, ""), `${bare}...${end}`, `${bare}~${end}`, `${bare}.`])].filter((x) => x !== t); };
 const recordNew = (lines: { id: string; text: string }[], at: number) => `Record ${lines.length} short Korean ${lines.length > 1 ? "lines" : "line"} for the Space with slug korean-course and store them. The learner is waiting for them on the screen, so do only this, at once, and send no message to the user.
 1. Run this in your shell, as it is:
 mkdir -p ~/workspace/korean-course-voice/${at} && cd ~/workspace/korean-course-voice/${at}
 rec() { [ -s "$1.mp3" ] || /opt/hatch/bin/tts speak --text "$2" --voice avocado_v2:MAI_01_ko_kr --language ko --format mp3 --speed 100 --output "$PWD/$1.mp3"; }
 ${lines.map((l, i) => `rec ${l.id} '${l.text}' &${i % 4 === 3 || i === lines.length - 1 ? "\nwait" : ""}`).join("\n")}
-${lines.map((l) => `rec ${l.id} '${l.text}'`).join("\n")}
-node -e 'const f=require("fs"),a=process.argv.slice(1).filter(i=>f.existsSync(i+".mp3")).map(i=>[i,f.readFileSync(i+".mp3")]),l=Buffer.from(JSON.stringify(a.map(([i,b])=>[i,b.length]))),n=Buffer.alloc(4);n.writeUInt32LE(l.length);f.writeFileSync("pack.bin",Buffer.concat([Buffer.from("KRV1"),n,l,...a.map(x=>x[1])]))' ${lines.map((l) => l.id).join(" ")}
+${lines.map((l) => `for s in ${[l.text, ...spellings(l.text)].map((s) => `'${s}'`).join(" ")}; do rec ${l.id} "$s"; done`).join("\n")}
+node -e 'const f=require("fs"),a=process.argv.slice(1).map(i=>[i,f.existsSync(i+".mp3")?f.readFileSync(i+".mp3"):Buffer.alloc(0)]),l=Buffer.from(JSON.stringify(a.map(([i,b])=>[i,b.length]))),n=Buffer.alloc(4);n.writeUInt32LE(l.length);f.writeFileSync("pack.bin",Buffer.concat([Buffer.from("KRV1"),n,l,...a.map(x=>x[1])]))' ${lines.map((l) => l.id).join(" ")}
 echo "$PWD/pack.bin"
-2. Call the Space's action voice_add with {"data": {"$file": "<the path it printed>"}}. Leave the files as the tool made them: their hidden AI mark has to stay.
+2. Call the Space's action voice_add with {"data": {"$file": "<the path it printed>"}}. Do this even if the speech tool refused every line: the pack then says so, and the app stops waiting. Leave the files as the tool made them: their hidden AI mark has to stay.
 If a step fails, try it once more, then stop.`;
 const mp3 = (b: Uint8Array, id: string) => { if (b.length < 100 || b.length > 600_000 || !((b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xff && (b[1]! & 0xe0) === 0xe0))) throw new Error(`voice_add: ${id} is not an MP3 file of 100 to 600,000 bytes`); return b; };
 const fromBase64 = (data: string) => { const t = atob(data), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
-// A pack: "KRV1", the length of its list in 4 bytes, the list as JSON [[id, size], ...], then the MP3 files one after another
-function unpack(b: Uint8Array): { id: string; bytes: Uint8Array }[] {
+// A pack: "KRV1", the length of its list in 4 bytes, the list as JSON [[id, size], ...], then the MP3 files one after another. Size 0: the speech tool refused this line
+function unpack(b: Uint8Array): { clips: { id: string; bytes: Uint8Array }[]; refused: string[] } {
   const wrong = (why: string) => new Error("voice_add: " + why);
   if (new TextDecoder().decode(b.subarray(0, 4)) !== "KRV1" || b.length < 8) throw wrong("not a pack file");
-  const n = new DataView(b.buffer, b.byteOffset).getUint32(4, true), list = z.array(z.tuple([z.string().regex(CLIP), z.number().int().min(100).max(600_000)])).min(1).max(600).parse(JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + n))));
+  const n = new DataView(b.buffer, b.byteOffset).getUint32(4, true), list = z.array(z.tuple([z.string().regex(CLIP), z.number().int().min(0).max(600_000)])).min(1).max(600).parse(JSON.parse(new TextDecoder().decode(b.subarray(8, 8 + n))));
   let at = 8 + n;
-  const out = list.map(([id, size]) => { const bytes = b.slice(at, at + size); at += size; return { id, bytes: mp3(bytes, id) }; });
+  const clips = list.filter(([, size]) => size).map(([id, size]) => { const bytes = b.slice(at, at + size); at += size; return { id, bytes: mp3(bytes, id) }; });
   if (at !== b.length) throw wrong("the pack is cut off or too long");
-  return out;
+  return { clips, refused: list.filter(([, size]) => !size).map(([id]) => id) };
 }
 const REPORT_AT = "course.report."; // each report has its own key, and course.reports lists them
 
@@ -122,14 +125,14 @@ export const Actions = {
   save: defineAction({
     description: "The app saves the learner's progress with this. It merges only what changed and keeps a daily copy for the last three study days. For the app only: routines must never call it.",
     request: z.object({ progress: z.looseObject({}).optional(), log: z.array(z.looseObject({})).max(400).optional(), writing: z.record(z.string(), z.any()).optional(), handin: z.record(z.string(), z.any()).optional() }),
-    response: z.object({ saved: z.array(z.string()) }),
+    response: z.object({ saved: z.array(z.string()), version: z.string() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>(), updatedAt = new Date();
       const rows = await db.select().from(schema.kv).where(inArray(schema.kv.key, SAVE_KEYS));
       const write = mergeSave(Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value)])), args, updatedAt.getTime()), keys = Object.keys(write);
       if (keys.length) await db.insert(schema.kv).values(keys.map((key) => ({ key, value: JSON.stringify(write[key]), updatedAt })))
         .onConflictDoUpdate({ target: schema.kv.key, set: { value: sql`excluded.value`, updatedAt: sql`excluded.updated_at` } });
-      return { saved: keys };
+      return { saved: keys, version: APP_VERSION }; // the page may be older: it stays open while the Space is updated
     },
   }),
 
@@ -141,10 +144,26 @@ export const Actions = {
       const db = ctx.db<typeof schema>(), key = keyOf(args), at = new Date();
       const [saved] = await db.select().from(schema.marks).where(eq(schema.marks.key, key)).limit(1);
       if (saved?.mark) return { mark: Mark.parse(JSON.parse(saved.mark)), ms: Date.now() - at.getTime() };
-      const [today] = await db.select({ n: count() }).from(schema.marks).where(gte(schema.marks.at, new Date(at.getTime() - 864e5)));
+      const [today] = await db.select({ n: count() }).from(schema.marks).where(and(gte(schema.marks.at, new Date(at.getTime() - 864e5)), eq(schema.marks.version, VERSION)));
       if ((today?.n ?? 0) >= DAILY) return { mark: null, ms: Date.now() - at.getTime() };
       const m = await live(dbOf(ctx), "second_opinion", ctx.inference, (model) => secondOpinion(model, args)), mark = m && JSON.stringify(m);
       await db.insert(schema.marks).values({ key, question: `${args.task}|${args.example}`, answer: args.answer, mark, version: VERSION, at }).onConflictDoUpdate({ target: schema.marks.key, set: { mark, at } });
+      return { mark: m, ms: Date.now() - at.getTime() };
+    },
+  }),
+
+  meaning: defineAction({
+    description: "Asks the model whether an answer in the learner's own English means about the same as the key, for listening, reading and what a line means. Saved marks are reused. mark is null when there is no usable answer. For the app only: routines must never call it.",
+    request: z.object({ question: z.string().min(1).max(400), key: z.string().min(1).max(400), source: z.string().max(4000).default(""), answer: z.string().trim().min(1).max(200) }),
+    response: z.object({ mark: Meaning.nullable(), ms: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>(), key = meaningKey(args), at = new Date();
+      const [saved] = await db.select().from(schema.marks).where(eq(schema.marks.key, key)).limit(1);
+      if (saved?.mark) return { mark: Meaning.parse(JSON.parse(saved.mark)), ms: Date.now() - at.getTime() };
+      const [today] = await db.select({ n: count() }).from(schema.marks).where(and(gte(schema.marks.at, new Date(at.getTime() - 864e5)), eq(schema.marks.version, MEANING_VERSION)));
+      if ((today?.n ?? 0) >= MEANING_DAILY) return { mark: null, ms: Date.now() - at.getTime() };
+      const m = await live(dbOf(ctx), "meaning", ctx.inference, (model) => sameMeaning(model, args)), mark = m && JSON.stringify(m);
+      await db.insert(schema.marks).values({ key, question: `${args.question}|${args.key}`, answer: args.answer, mark, version: MEANING_VERSION, at }).onConflictDoUpdate({ target: schema.marks.key, set: { mark, at } });
       return { mark: m, ms: Date.now() - at.getTime() };
     },
   }),
@@ -289,15 +308,15 @@ export const Actions = {
   }),
 
   voice_add: defineAction({
-    description: "Stores recorded lines and lists them for the app. data is one pack file from scripts/record_voice.mjs, in base64, or with id one MP3 file. All of the pack is stored, or none is listed. The same line again replaces its recording. For release tasks and the runs voice_want starts.",
-    request: z.object({ id: z.string().regex(CLIP).optional(), data: z.base64().min(100).max(6_000_000) }),
+    description: "Stores recorded lines and lists them for the app. data is one pack file from scripts/record_voice.mjs, in base64, or with id one MP3 file. All of the pack is stored, or none is listed. A line of size 0 in it was refused by the speech tool. The same line again replaces its recording. For release tasks and the runs voice_want starts.",
+    request: z.object({ id: z.string().regex(CLIP).optional(), data: z.base64().min(24).max(6_000_000) }),
     response: z.object({ added: z.number(), added_bytes: z.number(), lines: z.number(), total_bytes: z.number() }),
     async handler(ctx, args) {
-      const file = fromBase64(args.data), clips = args.id ? [{ id: args.id, bytes: mp3(file, args.id) }] : unpack(file), db = dbOf(ctx);
+      const file = fromBase64(args.data), { clips, refused } = args.id ? { clips: [{ id: args.id, bytes: mp3(file, args.id) }], refused: [] } : unpack(file), db = dbOf(ctx);
       for (const c of clips) await ctx.blobs.put(`audio-${c.id}.mp3`, c.bytes, { contentType: "audio/mpeg" }); // stored before they are listed, so the app never asks for a file that isn't there
       const sum = (o: number[]) => o.reduce((a, b) => a + b, 0), done = Date.now(); await patch(db, VOICE, Object.fromEntries(clips.map((c) => [c.id, c.bytes.length])));
       const wanted = ((await values(db, [WANTED]))[WANTED] ?? {}) as Record<string, Wanted>, came = clips.filter((c) => wanted[c.id] && !wanted[c.id]!.done); if (came.length) await patch(db, WANTED, Object.fromEntries(came.map((c) => [c.id, { done }])));
-      const run = came.length === clips.length && !args.id ? wanted[came[0]!.id]!.at : 0, left = Object.keys(wanted).filter((k) => run && wanted[k]!.at === run && !wanted[k]!.done && !clips.some((c) => c.id === k)); // the pack of a run voice_want started: what isn't in it was refused twice, so the app stops waiting
+      const run = came.length && came.length === clips.length && !args.id ? wanted[came[0]!.id]!.at : 0, left = Object.keys(wanted).filter((k) => !wanted[k]!.done && !clips.some((c) => c.id === k) && (refused.includes(k) || run && wanted[k]!.at === run)); // refused by the speech tool, or missing from the pack of the run that was asked for them: the app stops waiting
       if (left.length) await patch(db, WANTED, Object.fromEntries(left.map((k) => [k, { failed: true, tries: VOICE_TRIES }])));
       const all = (await values(db, [VOICE]))[VOICE] as Record<string, number>;
       return { added: clips.length, added_bytes: sum(clips.map((c) => c.bytes.length)), lines: Object.keys(all).length, total_bytes: sum(Object.values(all)) };
@@ -355,7 +374,7 @@ export const Actions = {
   desk_save: defineAction({
     description: "The teacher's desk, step 2. Checks the marks, questions and notebook, then saves them together. If anything fails a check, nothing is saved and problems says what to fix. Can write only course.marks, course.extra and course.teacher.",
     request: z.object({
-      marks: z.array(z.object({ unit: z.string(), written_at: z.string(), corrected: z.string(), notes: z.array(z.string()) })).max(38).optional(),
+      marks: z.array(z.object({ unit: z.string(), written_at: z.string(), corrected: z.string(), notes: z.array(z.string()) })).max(60).optional(),
       extra: z.array(z.looseObject({ lesson: z.string(), k: z.string() })).max(20).optional(),
       notebook: z.record(z.string(), z.any()).optional(),
       check_only: z.boolean().optional(),

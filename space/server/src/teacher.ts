@@ -38,7 +38,7 @@ export function prompt(messages: Message[], text: string, level: string, about: 
   const past = messages.slice(-TURNS).map((m) => (m.by === "me" ? `<learner>${safe(m.text)}</learner>` : `<teacher>${m.text}${(m.examples ?? []).map((e) => `\n${e.ko} (${e.en})`).join("")}</teacher>`));
   return [
     `<level>${safe(level)}</level>`,
-    about && `<exercise>\nAsked: ${safe(about.question)}\nExpected answer: ${safe(about.answer)}\nThe learner typed: ${safe(about.typed)}${about.why ? `\nThe course's explanation: ${safe(about.why)}` : ""}\n</exercise>`,
+    about && `<exercise>\nAsked: ${safe(about.question)}\nExpected answer: ${safe(about.answer)}\n${about.typed ? `The learner typed: ${safe(about.typed)}` : "The learner answered in their head, so there is no typed answer."}${about.why ? `\nThe course's explanation: ${safe(about.why)}` : ""}\n</exercise>`,
     past.length && `The conversation so far:\n${past.join("\n")}`,
     `Reply to this:\n<learner>${safe(text)}</learner>`,
   ].filter(Boolean).join("\n\n");

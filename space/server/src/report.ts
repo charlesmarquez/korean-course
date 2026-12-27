@@ -68,7 +68,7 @@ export function reportPrompt(db: Db, g: ReturnType<typeof gather>): string {
     f.particles.length && `Particles typed instead of the right one: ${f.particles.map((s: Any) => `${s.what}, ${s.n}`).join("; ")}.`,
     f.writing.by && `Points in the latest writing: ${Object.entries(f.writing.by).map(([k, v]: [string, Any]) => `${k} ${v.got} of ${v.of}`).join(", ")}.`,
     `Words remembered for a week or more: ${f.words.solid} of ${f.words.met} met.${f.words.slipping.length ? ` Words that keep slipping: ${f.words.slipping.join(", ")}.` : ""}`,
-    `Lessons done: ${f.place.done} of ${f.place.all}.${next ? ` Now in Level ${next.level}, next is Lesson ${next.no}.` : ""}${f.place.days_left ? ` At this pace the level takes about ${f.place.days_left} more days.` : ""}`,
+    `Lessons done: ${f.place.done} of ${f.place.all}.${next ? ` Now in the part of the course called ${next.part}, next is Lesson ${next.no}.` : ""}${f.place.days_left ? ` At this pace that part takes about ${f.place.days_left} more days.` : ""}`,
   ].filter(Boolean);
   const fresh = [ // what this report is about
     ...f.areas.filter((a: Any) => (a.lately ?? a).n).map((a: Any) => { const x = a.lately ?? a; return `${a.name}: ${x.pct}% of ${a.name === "Writing" ? `the points in ${x.n} marked texts` : `${x.n} answers`}`; }),
