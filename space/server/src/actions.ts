@@ -61,7 +61,8 @@ const patch = (db: Db, key: string, add: Record<string, unknown>) => { const upd
 // The lines are recorded four at a time, and any that failed once more by itself. The pack is the one unpack() reads
 // The speech tool refuses some short lines, such as 주말, as "a language it doesn't support", but takes them in one of these spellings, which sound the same. The same list as in scripts/record_voice.mjs
 const spellings = (t: string) => { const end = t.match(/[.?!…]*$/)![0], bare = t.slice(0, t.length - end.length); return [...new Set([`"${bare}${end || "."}"`, t.replace(/ /g, ""), `${bare}...${end}`, `${bare}~${end}`, `${bare}.`])].filter((x) => x !== t); };
-const recordNew = (lines: { id: string; text: string }[], at: number) => `Record ${lines.length} short Korean ${lines.length > 1 ? "lines" : "line"} for the Space with slug korean-course and store them. The learner is waiting for them on the screen, so do only this, at once, and send no message to the user.
+// slug: the Space whose page asked. The course may run under another one than korean-course, and next to a second copy
+const recordNew = (lines: { id: string; text: string }[], at: number, slug?: string) => `Record ${lines.length} short Korean ${lines.length > 1 ? "lines" : "line"} for ${/^[a-z0-9-]+$/.test(slug ?? "") ? `the Space with slug ${slug}` : "the Korean course Space that started this task"}, and store them there, in no other Space. The learner is waiting for them on the screen, so do only this, at once, and send no message to the user.
 1. Run this in your shell, as it is:
 mkdir -p ~/workspace/korean-course-voice/${at} && cd ~/workspace/korean-course-voice/${at}
 rec() { [ -s "$1.mp3" ] || /opt/hatch/bin/tts speak --text "$2" --voice avocado_v2:MAI_01_ko_kr --language ko --format mp3 --speed 100 --output "$PWD/$1.mp3"; }
@@ -69,7 +70,7 @@ ${lines.map((l, i) => `rec ${l.id} '${l.text}' &${i % 4 === 3 || i === lines.len
 ${lines.map((l) => `for s in ${[l.text, ...spellings(l.text)].map((s) => `'${s}'`).join(" ")}; do rec ${l.id} "$s"; done`).join("\n")}
 node -e 'const f=require("fs"),a=process.argv.slice(1).map(i=>[i,f.existsSync(i+".mp3")?f.readFileSync(i+".mp3"):Buffer.alloc(0)]),l=Buffer.from(JSON.stringify(a.map(([i,b])=>[i,b.length]))),n=Buffer.alloc(4);n.writeUInt32LE(l.length);f.writeFileSync("pack.bin",Buffer.concat([Buffer.from("KRV1"),n,l,...a.map(x=>x[1])]))' ${lines.map((l) => l.id).join(" ")}
 echo "$PWD/pack.bin"
-2. Call the Space's action voice_add with {"data": {"$file": "<the path it printed>"}}. Do this even if the speech tool refused every line: the pack then says so, and the app stops waiting. Leave the files as the tool made them: their hidden AI mark has to stay.
+2. Call that Space's action voice_add with {"data": {"$file": "<the path it printed>"}}. Do this even if the speech tool refused every line: the pack then says so, and the app stops waiting. Leave the files as the tool made them: their hidden AI mark has to stay.
 If a step fails, try it once more, then stop.`;
 const mp3 = (b: Uint8Array, id: string) => { if (b.length < 100 || b.length > 600_000 || !((b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) || (b[0] === 0xff && (b[1]! & 0xe0) === 0xe0))) throw new Error(`voice_add: ${id} is not an MP3 file of 100 to 600,000 bytes`); return b; };
 const fromBase64 = (data: string) => { const t = atob(data), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; };
@@ -300,7 +301,7 @@ export const Actions = {
       if (fresh.length) {
         const old = Object.keys(wanted).filter((k) => stale(wanted[k]!)), note = (more: object, spent = 1) => patch(db, WANTED, Object.fromEntries(fresh.map((l) => [l.id, { text: l.text, at: now, failed: null, done: null, tries: tries(l.id) + spent, ...more }])));
         await patch(db, WANTED, Object.fromEntries(old.map((k) => [k, null]))); await note({}); // written down first, so a second call can't start a second run
-        try { await ctx.agent.spawnTask(recordNew(fresh, now), { dedupeKey: `voice-${now}-${fresh[0]!.id}` }); } catch (e) { failed = true; await note({ failed: true, start: String(e).slice(0, 300) }, 0); }
+        try { await ctx.agent.spawnTask(recordNew(fresh, now, ctx.viewer?.spaceSlug), { dedupeKey: `voice-${now}-${fresh[0]!.id}` }); } catch (e) { failed = true; await note({ failed: true, start: String(e).slice(0, 300) }, 0); }
       }
       const asked = new Set(failed ? [] : fresh.map((l) => l.id));
       return { lines: lines.map(({ id }) => ({ id, state: clips[id] ? "recorded" as const : busy(wanted[id]) || asked.has(id) ? "asked" as const : "failed" as const, bytes: clips[id] ?? null, after_ms: wanted[id]?.done ? wanted[id]!.done! - wanted[id]!.at : null })) };

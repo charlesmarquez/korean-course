@@ -1,0 +1,14 @@
+# Credits
+
+Work by other people that is in this course, or that it was made with. Each part stays under its own terms.
+
+| Part | From | Licence |
+|---|---|---|
+| Fonts Course Batang and Course Dodum | [Gowun Batang](https://github.com/yangheeryu/Gowun-Batang) and [Gowun Dodum](https://github.com/yangheeryu/Gowun-Dodum), with fewer characters and even widths | SIL Open Font License 1.1, `fonts-OFL.txt` |
+| When a word comes back for review | [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) by Open Spaced Repetition, inside `space/client/src/course/` | MIT, `ts-fsrs-MIT.txt` |
+| Files that make it a Space: build script, page shell, settings | The template Muse puts into every new Space | Meta's, for use in Muse |
+| Recorded voices, as downloads | Made by AI with Muse's speech tool. Every file keeps Muse's hidden mark that says so | |
+
+The words come from lists made for the course. Which ones to teach early was checked against the subtitle counts in [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave (from OpenSubtitles, CC BY-SA 4.0), and a tip in the lessons mentions them. The counts themselves aren't in this repository.
+
+The libraries in `space/package.json` are downloaded when the Space is built, under their own licences.

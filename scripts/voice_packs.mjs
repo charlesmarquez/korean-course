@@ -53,7 +53,7 @@ async function get(dir, { repo, have, pack: most }) {
   const turn = new Map(); // how far into its own list a line comes: the first packs then hold the start of the lessons, the story and the daily words alike
   for (const f of readdirSync(join(root, "voice")).filter(f => f.endsWith(".json") && f !== "packs.json")) { const { lines } = json(join(root, "voice", f)); [...lines].sort((a, b) => a.unit - b.unit).forEach((l, i) => turn.set(l.id, Math.min(turn.get(l.id) ?? 1, i / lines.length))); }
   mkdirSync(dir, { recursive: true }); readdirSync(dir).filter(f => /^pack-\d+\.bin$/.test(f)).forEach(f => rmSync(join(dir, f)));
-  const clips = [], bad = [], good = (b, f) => b.length === f.size && sha(b) === f.sha256;
+  const clips = [], bad = []; let past = 0; const good = (b, f) => b.length === f.size && sha(b) === f.sha256;
   for (const f of files) {
     const at = join(dir, f.name); if (f.name !== `${f.list}-${f.sha256.slice(0, 10)}.krv.br`) stop(`voice/packs.json: odd file name ${f.name}`);
     if (!existsSync(at) || !good(readFileSync(at), f)) { // a good file from an earlier run is kept
@@ -62,11 +62,11 @@ async function get(dir, { repo, have, pack: most }) {
       if (!good(readFileSync(part), f)) { bad.push(`${f.name}: the size or hash is wrong, so it wasn't used`); rmSync(part); continue; }
       renameSync(part, at);
     }
-    clips.push(...unpack(brotliDecompressSync(readFileSync(at), { maxOutputLength: 2 * FILE })).filter(([id]) => turn.has(id) && !stored.has(id))); // a line whose text has changed since is left out
+    const all = unpack(brotliDecompressSync(readFileSync(at), { maxOutputLength: 2 * FILE })), now = all.filter(([id]) => turn.has(id)); past += all.length - now.length; clips.push(...now.filter(([id]) => !stored.has(id))); // a line whose text has changed since is left out
   }
   clips.sort((a, b) => turn.get(a[0]) - turn.get(b[0]));
   const packs = groups(clips, Math.min(PACK, Number(most) || PACK)).map((g, i) => { const p = join(dir, `pack-${i + 1}.bin`); writeFileSync(p, pack(g)); return `${p}: ${g.length} lines, ${statSync(p).size} bytes`; });
-  if (packs.length) console.log(packs.join("\n")); console.log(files.length === 0 ? "This version has no recordings to download." : `${clips.length} lines ready in ${packs.length} packs, from ${files.length - bad.length} of ${files.length} files.${stored.size ? ` The Space has ${stored.size} already.` : ""}`);
+  if (packs.length) console.log(packs.join("\n")); console.log(files.length === 0 ? "This version has no recordings to download." : `${clips.length} lines ready in ${packs.length} packs, from ${files.length - bad.length} of ${files.length} files.${stored.size ? ` The Space has ${stored.size} already.` : ""}${past ? ` Left out on purpose: ${past} lines this version no longer uses.` : ""}`);
   if (bad.length) stop("Failed, run the same command again:\n" + bad.join("\n"));
 }
 
