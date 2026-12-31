@@ -9,6 +9,9 @@ import { courseStatus, mergeSave, SAVE_KEYS, APP_VERSION, packClips } from "./sa
 import { argueIt, argueKey, Argument, Brief, briefIt, briefKey, Criterion, HANDIN_DAILY, HANDIN_VERSION, Level, markIt, markKey, Mark as HandinMark } from "./handin";
 import { TRIAL } from "./trial";
 import { LESSONS, report } from "./facts";
+import { findWords } from "./dictionary";
+import { Line, READ_DAILY, readLines } from "./reader";
+import { lookOnline } from "./search";
 import { REPORT_DAILY, writeReport } from "./report";
 import { steady, type Model } from "./steady";
 
@@ -54,10 +57,24 @@ async function acceptedAnswers(db: Db): Promise<{ question: string; answer: stri
   return rows.filter((r) => Mark.parse(JSON.parse(r.mark!)).verdict === "right").map((r) => ({ question: r.question, answer: r.answer }));
 }
 const VOICE = "course.voice"; // the recorded lines: id and size
+// What Muse can bring while the app is open. An open page hears of it (tellPages) and reads it with news
+const NEWS_KEYS = ["course.marks", "course.extra", "course.trips", "course.reports"];
+const tellPages = (ctx: { invalidateQueries: () => void }) => { try { ctx.invalidateQueries(); } catch { /* what was saved stays saved, and a page looks by itself when it is opened again */ } };
 const CLIP = /^gp-[0-9a-z]{4,14}$/, WANTED = "course.voicewanted", VOICE_BATCH = 40, VOICE_TRIES = 2; // lines in one recording run, and how often a line is tried in a week: the speech tool refuses a few words every time
-type Wanted = { text: string; at: number; start?: string; failed?: boolean | null; done?: number | null; tries?: number };
+type Wanted = { text: string; at: number; task?: string | null; start?: string; failed?: boolean | null; done?: number | null; tries?: number };
 // Adds to a list in one step of the database, so two runs that write at once keep each other's lines
 const patch = (db: Db, key: string, add: Record<string, unknown>) => { const updatedAt = new Date(); return db.insert(schema.kv).values({ key, value: JSON.stringify(add), updatedAt }).onConflictDoUpdate({ target: schema.kv.key, set: { value: sql`json_patch(CASE WHEN json_valid(${schema.kv.value}) THEN ${schema.kv.value} ELSE '{}' END, excluded.value)`, updatedAt } }); };
+// Muse's own word on a run: over, although some of its lines never came. Anything else, such as not_found, says nothing, because Muse forgets a task after a while. The reply's type isn't known here, so it is read with care
+const LOOK_AFTER = 30e3, LOOK_FOR = 2e3; // one line takes about 25 seconds. A slow answer isn't waited for
+async function isOver(agent: { status: (id: string) => Promise<unknown> }, task: string): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { const s = (await Promise.race([agent.status(task), new Promise((r) => { timer = setTimeout(r, LOOK_FOR, null); })])) as { status?: unknown } | null; return s?.status === "failed" || s?.status === "completed"; } catch { return false; } finally { clearTimeout(timer); }
+}
+// The same lines on the same try have the same key, so two pages that ask at once start one run. Another try, or another day, has another key
+async function runKey(lines: { id: string; tries: number }[], now: number): Promise<string> {
+  const text = [Math.floor(now / 864e5), ...lines.map((l) => `${l.id}.${l.tries}`).sort()].join(), hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return "voice-" + [...hash.slice(0, 10)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 // The lines are recorded four at a time, and any that failed once more by itself. The pack is the one unpack() reads
 // The speech tool refuses some short lines, such as 주말, as "a language it doesn't support", but takes them in one of these spellings, which sound the same. The same list as in scripts/record_voice.mjs
 const spellings = (t: string) => { const end = t.match(/[.?!…]*$/)![0], bare = t.slice(0, t.length - end.length); return [...new Set([`"${bare}${end || "."}"`, t.replace(/ /g, ""), `${bare}...${end}`, `${bare}~${end}`, `${bare}.`])].filter((x) => x !== t); };
@@ -99,13 +116,24 @@ export const Actions = {
   }),
 
   open_course: defineAction({
-    description: "What the app opens with, in one request: progress, writing, hand-ins, marks, extra questions, field trips, the list of report cards, and the answers the model has called right. A key with nothing saved is null. Reads only.",
+    description: "What the app opens with, in one request: progress, writing, hand-ins, marks, extra questions, field trips, the list of report cards, and the answers the model has called right. A key with nothing saved is null. voice_at names the state of the list of recordings: a page that sends the one it has kept gets null for an unchanged list. Reads only.",
+    request: z.object({ voice_at: z.string().max(60).optional() }),
+    response: z.object({ voice_at: z.string().nullable(), values: z.record(z.string(), z.any()), answers: z.array(z.object({ question: z.string(), answer: z.string() })) }),
+    async handler(ctx, args) {
+      const db = dbOf(ctx), [had, answers, [voice]] = await Promise.all([values(db, OPEN_KEYS.filter((k) => k !== VOICE)), acceptedAnswers(db), db.select().from(schema.kv).where(eq(schema.kv.key, VOICE)).limit(1)]);
+      const voice_at = voice ? `${voice.updatedAt.getTime()}-${voice.value.length}` : null; // every change of the list has a new time, and a new line makes it longer
+      if (voice && voice_at !== args.voice_at) had[VOICE] = packClips(JSON.parse(voice.value)); // only the names, packed: with 13,000 recordings that is 120 KB, the largest part of the opening
+      return { voice_at, values: Object.fromEntries(OPEN_KEYS.map((k) => [k, had[k] ?? null])), answers };
+    },
+  }),
+
+  news: defineAction({
+    description: "What Muse may have brought since the app was opened: marks, extra questions, field trips and the list of report cards. A key with nothing saved is null. Reads only.",
     request: z.object({}),
-    response: z.object({ values: z.record(z.string(), z.any()), answers: z.array(z.object({ question: z.string(), answer: z.string() })) }),
+    response: z.object({ values: z.record(z.string(), z.any()) }),
     async handler(ctx) {
-      const db = dbOf(ctx), [had, answers] = await Promise.all([values(db, OPEN_KEYS), acceptedAnswers(db)]);
-      if (had[VOICE]) had[VOICE] = packClips(had[VOICE]); // only the names, packed: with 7,000 recordings the whole list is 150 KB
-      return { values: Object.fromEntries(OPEN_KEYS.map((k) => [k, had[k] ?? null])), answers };
+      const had = await values(dbOf(ctx), NEWS_KEYS);
+      return { values: Object.fromEntries(NEWS_KEYS.map((k) => [k, had[k] ?? null])) };
     },
   }),
 
@@ -119,6 +147,7 @@ export const Actions = {
       const db = ctx.db<typeof schema>(), updatedAt = new Date();
       await db.insert(schema.kv).values({ key: args.key, value, updatedAt })
         .onConflictDoUpdate({ target: schema.kv.key, set: { value, updatedAt } });
+      if (NEWS_KEYS.includes(args.key)) tellPages(ctx);
       return { key: args.key, value: args.value };
     },
   }),
@@ -179,8 +208,8 @@ export const Actions = {
   }),
 
   ask: defineAction({
-    description: "The live teacher in the app. Answers one message and keeps the conversation. Without talk it starts one, or returns the earlier one that began the same way. try_out answers without saving anything. For the app only: routines must never call it.",
-    request: z.object({ talk: z.number().int().optional(), text: z.string().trim().min(1).max(300), level: z.string().max(1500).default(""), about: About.optional(), try_out: z.boolean().optional() }),
+    description: "The live teacher in the app. Answers one message and keeps the conversation. Without talk it starts one, or returns the earlier one that began the same way. unknown: a word that neither the course nor the dictionary knows, which is searched on the web first. try_out answers without saving anything. For the app only: routines must never call it.",
+    request: z.object({ talk: z.number().int().optional(), text: z.string().trim().min(1).max(300), level: z.string().max(1500).default(""), about: About.optional(), unknown: z.string().regex(/^[가-힣]{1,12}( [가-힣]{1,12}){0,2}$/).optional(), try_out: z.boolean().optional() }),
     response: z.object({ talk: z.number().nullable(), messages: z.array(Message), problem: z.enum(["failed", "limit"]).nullable(), ms: z.number() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>(), at = new Date(), opening = [TALK_VERSION, JSON.stringify(args.about ?? null), args.text.normalize("NFC").toLowerCase().replace(/\s+/g, " ")].join("|");
@@ -190,13 +219,32 @@ export const Actions = {
       const [today] = await db.select({ n: count() }).from(schema.talkCalls).where(gte(schema.talkCalls.at, new Date(at.getTime() - 864e5)));
       if ((today?.n ?? 0) >= TALK_DAILY) return { talk: old?.id ?? null, messages: before, problem: "limit" as const, ms: Date.now() - at.getTime() };
       await db.insert(schema.talkCalls).values({ at });
-      const about = old ? (old.about ? About.parse(JSON.parse(old.about)) : null) : (args.about ?? null), answer = await live(dbOf(ctx), "ask", ctx.inference, (model) => reply(model, before, args.text, args.level, about));
+      const about = old ? (old.about ? About.parse(JSON.parse(old.about)) : null) : (args.about ?? null), found = args.unknown ? await lookOnline((ctx as { tool?: unknown }).tool, args.unknown) : [], answer = await live(dbOf(ctx), "ask", ctx.inference, (model) => reply(model, before, args.text, args.level, about, found.length ? { word: args.unknown!, found } : undefined));
       if (!answer) return { talk: old?.id ?? null, messages: before, problem: "failed" as const, ms: Date.now() - at.getTime() };
       const messages: Message[] = [...before, { by: "me", text: args.text }, answer];
       if (args.try_out) return { talk: null, messages, problem: null, ms: Date.now() - at.getTime() };
       if (old) { await db.update(schema.talks).set({ messages: JSON.stringify(messages), at }).where(eq(schema.talks.id, old.id)); return { talk: old.id, messages, problem: null, ms: Date.now() - at.getTime() }; }
       const [made] = await db.insert(schema.talks).values({ opening, title: about ? about.question : args.text, about: about && JSON.stringify(about), messages: JSON.stringify(messages), at }).returning({ id: schema.talks.id });
       return { talk: made?.id ?? null, messages, problem: null, ms: Date.now() - at.getTime() };
+    },
+  }),
+
+  dictionary: defineAction({
+    description: "Look it up: the entries of the Korean Learners' Dictionary that each word of a line could come from, endings and all. Uses no model and saves nothing. Reads only.",
+    request: z.object({ words: z.array(z.string().regex(/^[가-힣]{1,12}$/)).min(1).max(24) }),
+    response: z.object({ found: z.record(z.string(), z.array(z.tuple([z.string(), z.string()]))) }),
+    async handler(_ctx, args) { return { found: findWords(args.words) }; },
+  }),
+
+  read_lines: defineAction({
+    description: "From a show: reads the Korean in a picture (a JPEG in base64) or a typed line, and says what each line means. Keeps neither. problem: failed or limit. For the app only: routines must never call it.",
+    request: z.object({ image: z.base64().min(100).max(2_000_000).optional(), text: z.string().trim().min(1).max(200).regex(/[가-힣]/).optional() }).refine((a) => !!a.image !== !!a.text, "Either image or text"),
+    response: z.object({ lines: z.array(Line), unclear: z.boolean(), problem: z.enum(["failed", "limit"]).nullable(), ms: z.number() }),
+    async handler(ctx, args) {
+      const db = dbOf(ctx), at = Date.now(), none = (problem: "failed" | "limit") => ({ lines: [], unclear: false, problem, ms: Date.now() - at });
+      const [today] = await db.select({ n: count() }).from(schema.calls).where(and(eq(schema.calls.kind, "read_lines"), gte(schema.calls.at, new Date(at - 864e5))));
+      if ((today?.n ?? 0) >= READ_DAILY) return none("limit");
+      const got = await timed(db, "read_lines", readLines(ctx.inference as Parameters<typeof readLines>[0], args)); return got ? { ...got, problem: null, ms: Date.now() - at } : none("failed");
     },
   }),
 
@@ -296,12 +344,22 @@ export const Actions = {
     request: z.object({ lines: z.array(z.object({ id: z.string().regex(CLIP), text: z.string().trim().max(120).regex(/^[가-힣0-9 .,!?…]*[가-힣][가-힣0-9 .,!?…]*$/) })).min(1).max(VOICE_BATCH) }), // nothing but Korean, because it goes into a command
     response: z.object({ lines: z.array(z.object({ id: z.string(), state: z.enum(["recorded", "asked", "failed"]), bytes: z.number().nullable(), after_ms: z.number().nullable() })) }),
     async handler(ctx, args) {
-      const db = dbOf(ctx), now = Date.now(), had = await values(db, [VOICE, WANTED]), clips = (had[VOICE] ?? {}) as Record<string, number>, wanted = (had[WANTED] ?? {}) as Record<string, Wanted>, lines = [...new Map(args.lines.map((l) => [l.id, l])).values()];
-      const busy = (w?: Wanted) => !!w && !w.failed && now - w.at < 15 * 60e3, stale = (w: Wanted) => now - w.at > 7 * 864e5, tries = (id: string) => { const w = wanted[id]; return !w || w.done || stale(w) ? 0 : w.tries ?? 1; }, fresh = lines.filter((l) => !clips[l.id] && !busy(wanted[l.id]) && tries(l.id) < VOICE_TRIES); let failed = false;
+      const db = dbOf(ctx), now = Date.now(), look = async () => { const had = await values(db, [VOICE, WANTED]); return { clips: (had[VOICE] ?? {}) as Record<string, number>, wanted: (had[WANTED] ?? {}) as Record<string, Wanted> }; }, lines = [...new Map(args.lines.map((l) => [l.id, l])).values()];
+      let { clips, wanted } = await look();
+      const busy = (w?: Wanted) => !!w && !w.failed && now - w.at < 15 * 60e3, stale = (w: Wanted) => now - w.at > 7 * 864e5, tries = (id: string) => { const w = wanted[id]; return !w || w.done || stale(w) ? 0 : w.tries ?? 1; }, late = lines.map((l) => wanted[l.id]).filter((w, i) => !clips[lines[i]!.id] && busy(w) && now - w!.at > LOOK_AFTER).map((w) => w!.task);
+      const over = (await Promise.all([...new Set(late)].map(async (t) => (t && (await isOver(ctx.agent, t)) ? t : "")))).filter(Boolean);
+      if (over.length) { // the run ended without these lines, so they needn't be waited for: they get their second try at once
+        ({ clips, wanted } = await look()); const lost = Object.keys(wanted).filter((k) => over.includes(wanted[k]!.task ?? "") && !wanted[k]!.done && !clips[k]); // read again: they may have come while Muse was asked
+        if (lost.length) { await patch(db, WANTED, Object.fromEntries(lost.map((k) => [k, { failed: true }]))); ({ clips, wanted } = await look()); }
+      }
+      const fresh = lines.filter((l) => !clips[l.id] && !busy(wanted[l.id]) && tries(l.id) < VOICE_TRIES); let failed = false;
       if (fresh.length) {
-        const old = Object.keys(wanted).filter((k) => stale(wanted[k]!)), note = (more: object, spent = 1) => patch(db, WANTED, Object.fromEntries(fresh.map((l) => [l.id, { text: l.text, at: now, failed: null, done: null, tries: tries(l.id) + spent, ...more }])));
+        const old = Object.keys(wanted).filter((k) => stale(wanted[k]!)), note = (more: object, spent = 1) => patch(db, WANTED, Object.fromEntries(fresh.map((l) => [l.id, { text: l.text, at: now, task: null, failed: null, done: null, tries: tries(l.id) + spent, ...more }])));
         await patch(db, WANTED, Object.fromEntries(old.map((k) => [k, null]))); await note({}); // written down first, so a second call can't start a second run
-        try { await ctx.agent.spawnTask(recordNew(fresh, now, ctx.viewer?.spaceSlug), { dedupeKey: `voice-${now}-${fresh[0]!.id}` }); } catch (e) { failed = true; await note({ failed: true, start: String(e).slice(0, 300) }, 0); }
+        try {
+          const run = (await ctx.agent.spawnTask(recordNew(fresh, now, ctx.slug ?? ctx.viewer?.spaceSlug), { dedupeKey: await runKey(fresh.map((l) => ({ id: l.id, tries: tries(l.id) })), now) })) as { taskId?: unknown } | null;
+          if (typeof run?.taskId === "string") await patch(db, WANTED, Object.fromEntries(fresh.map((l) => [l.id, { task: run.taskId }]))); // to ask Muse later how the run went
+        } catch (e) { failed = true; await note({ failed: true, start: String(e).slice(0, 300) }, 0); }
       }
       const asked = new Set(failed ? [] : fresh.map((l) => l.id));
       return { lines: lines.map(({ id }) => ({ id, state: clips[id] ? "recorded" as const : busy(wanted[id]) || asked.has(id) ? "asked" as const : "failed" as const, bytes: clips[id] ?? null, after_ms: wanted[id]?.done ? wanted[id]!.done! - wanted[id]!.at : null })) };
@@ -319,7 +377,7 @@ export const Actions = {
       const wanted = ((await values(db, [WANTED]))[WANTED] ?? {}) as Record<string, Wanted>, came = clips.filter((c) => wanted[c.id] && !wanted[c.id]!.done); if (came.length) await patch(db, WANTED, Object.fromEntries(came.map((c) => [c.id, { done }])));
       const run = came.length && came.length === clips.length && !args.id ? wanted[came[0]!.id]!.at : 0, left = Object.keys(wanted).filter((k) => !wanted[k]!.done && !clips.some((c) => c.id === k) && (refused.includes(k) || run && wanted[k]!.at === run)); // refused by the speech tool, or missing from the pack of the run that was asked for them: the app stops waiting
       if (left.length) await patch(db, WANTED, Object.fromEntries(left.map((k) => [k, { failed: true, tries: VOICE_TRIES }])));
-      const all = (await values(db, [VOICE]))[VOICE] as Record<string, number>;
+      const all = (await values(db, [VOICE]))[VOICE] as Record<string, number>; tellPages(ctx);
       return { added: clips.length, added_bytes: sum(clips.map((c) => c.bytes.length)), lines: Object.keys(all).length, total_bytes: sum(Object.values(all)) };
     },
   }),
@@ -358,6 +416,7 @@ export const Actions = {
       if (cards.some((c: { at: string }) => c.at > (made.since || ""))) return { ...none("early") };
       const updatedAt = new Date(), rows = [[REPORT_AT + made.id, made], ["course.reports", [...cards, report.brief(made)]]].map(([key, value]) => ({ key: key as string, value: JSON.stringify(value), updatedAt }));
       await db.insert(schema.kv).values(rows).onConflictDoUpdate({ target: schema.kv.key, set: { value: sql`excluded.value`, updatedAt: sql`excluded.updated_at` } });
+      tellPages(ctx);
       return { id: made.id, no: made.no, points: made.focus.length, steps: made.next.length, problem: null, ms: Date.now() - at };
     },
   }),
@@ -388,6 +447,7 @@ export const Actions = {
       const wrote = Object.keys(write), saved = !problems.length && !args.check_only && wrote.length > 0;
       if (saved) await db.insert(schema.kv).values(wrote.map((key) => ({ key, value: JSON.stringify(write[key]), updatedAt })))
         .onConflictDoUpdate({ target: schema.kv.key, set: { value: sql`excluded.value`, updatedAt: sql`excluded.updated_at` } });
+      if (saved) tellPages(ctx);
       return { saved, problems, marked, questions, wrote: saved ? wrote : [] };
     },
   }),

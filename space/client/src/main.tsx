@@ -15,7 +15,9 @@ const pen = rootEl.querySelector(".geul i")?.getAnimations()[0];
 if (pen) (window as { penClock?: number }).penClock = Number(pen.startTime ?? document.timeline.currentTime ?? 0);
 
 // What the course opens with is asked for right away, while its script is still being read. Without an answer the course asks by itself.
-(window as { courseOpening?: Promise<unknown> }).courseOpening = fetch("./actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "open_course", args: {} }) })
+// With it goes which list of recordings this phone has kept, so the Space sends it only when it has changed (store.open in app/index.src.html).
+const voiceKept = () => { try { return localStorage.getItem("course.voice")?.split("|", 1)[0] || undefined; } catch { return undefined; } };
+(window as { courseOpening?: Promise<unknown> }).courseOpening = fetch("./actions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "open_course", args: { voice_at: voiceKept() } }) })
   .then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 // If you edit this file: keep `<QueryClientProvider client={spaceQueryClient}>`
