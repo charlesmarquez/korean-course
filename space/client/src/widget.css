@@ -1,10 +1,12 @@
 /* The home-screen widget. Dark violet in both looks. Sizes in px: small is about 168 x 168, medium 360 x 168, large 360 x 360. */
 html[data-view=widget], html[data-view=widget] body { background: #1c1236; }
+/* The page around it has room to scroll and Muse's own padding, for the course. A widget can't be scrolled */
+html[data-view=widget] :is(body, [data-generated-space-root], .hatch-space-root) { margin: 0 !important; padding: 0 !important; height: 100% !important; min-height: 0 !important; overflow: hidden !important; }
 .glance { position: fixed; inset: 0; box-sizing: border-box; display: grid; gap: 6px; padding: 12px; grid-template: auto 1fr 1fr / 1fr 1fr; color: #fff; background: linear-gradient(145deg, #3b2470, #1c1236 75%); font: 13px/1.25 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 .glance * { box-sizing: border-box; margin: 0; }
 .glance .top { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; padding: 0 2px; font-size: 12px; white-space: nowrap; }
 .glance .block { min-width: 0; min-height: 0; overflow: hidden; padding: 6px 9px; border-radius: 11px; background: rgb(255 255 255 / .12); }
-.glance h2 { font-size: 10.5px; line-height: 14px; font-weight: 500; color: #d9ccff; }
+.glance h2 { font-size: 11px; line-height: 14px; font-weight: 500; color: #d9ccff; }
 .glance .say { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; word-break: keep-all; font-weight: 600; }
 /* Korean and its English each have a place of their own, so a long line never pushes its meaning out */
 .glance .say:has(b) { display: block; }
