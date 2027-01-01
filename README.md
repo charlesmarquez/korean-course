@@ -1,6 +1,6 @@
 # Korean Course
 
-A Korean course that runs as a Space in your own Muse, with its own saved progress. Version 2.14.1.
+A Korean course that runs as a Space in your own Muse, with its own saved progress. Version 2.15.0.
 
 Six levels, 42 units and 156 lessons, from first sentences to news, idioms and speech levels. One small page a day: a warm-up, one new thing, and the next scene of a story in 115 parts. It helps if you can already read Hangul. If you can't, there is a short lesson for it in the course.
 

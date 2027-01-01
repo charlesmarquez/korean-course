@@ -139,11 +139,12 @@ export const Actions = {
   }),
 
   glance: defineAction({
-    description: "What the home-screen widget shows, worked out from the saved data as the app does it: where the course goes on, how many words are due, a word that keeps being missed, the one thing that is waiting, and how many kept show lines are due today. zone: the learner's time zone, such as Asia/Seoul, because the server's days are UTC. No model call. Reads only.",
+    description: "What the home-screen widget shows, worked out from the saved data as the app does it: where the course goes on, how many words are due, a word that keeps being missed, the one thing that is waiting, how many kept show lines are due today, which of the last 14 days had any study (today last), and how long ago the last lesson was finished. zone: the learner's time zone, such as Asia/Seoul, because the server's days are UTC. No model call. Reads only.",
     request: z.object({ zone: z.string().max(60).optional() }),
     response: z.object({
       go: z.object({ state: z.enum(["start", "half", "next", "done"]), topic: z.string() }), review: z.number(), missed: z.object({ ko: z.string(), en: z.string() }).nullable(),
       waiting: z.object({ kind: z.enum(["writing", "report", "test", "line", "scene", "none"]), text: z.string(), ko: z.string().optional(), en: z.string().optional() }), lines: z.number(),
+      days: z.array(z.boolean()), last: z.object({ days: z.number(), hours: z.number() }).nullable(),
     }),
     async handler(ctx, { zone }) { return glance(await values(dbOf(ctx), GLANCE_KEYS), Date.now(), zone); },
   }),

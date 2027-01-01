@@ -1,27 +1,59 @@
-/* The home-screen widget. Dark violet in both looks. Sizes in px: small is about 168 x 168, medium 360 x 168, large 360 x 360. */
-html[data-view=widget], html[data-view=widget] body { background: #1c1236; }
+/* The home-screen widget: a dark stamp album in both looks. Sizes in px. Phones differ: small is 141 to 170 wide, medium 292 x 141 to 364 x 170, large 292 x 311 to 364 x 382. */
+html[data-view=widget], html[data-view=widget] body { background: #1c1917; }
 /* The page around it has room to scroll and Muse's own padding, for the course. A widget can't be scrolled */
 html[data-view=widget] :is(body, [data-generated-space-root], .hatch-space-root) { margin: 0 !important; padding: 0 !important; height: 100% !important; min-height: 0 !important; overflow: hidden !important; }
-.glance { position: fixed; inset: 0; box-sizing: border-box; display: grid; gap: 6px; padding: 12px; grid-template: auto 1fr 1fr / 1fr 1fr; color: #fff; background: linear-gradient(145deg, #3b2470, #1c1236 75%); font: 13px/1.25 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+.glance { --s: 24px; --amber: #f6bd5b; position: fixed; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; padding: 12px 15px; color: #f7eedd; background: radial-gradient(120% 120% at 15% 0, #352b24, #1c1917 65%); font: 12px/14px system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; -webkit-text-size-adjust: 100%; }
 .glance * { box-sizing: border-box; margin: 0; }
-.glance .top { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; padding: 0 2px; font-size: 12px; white-space: nowrap; }
-.glance .block { min-width: 0; min-height: 0; overflow: hidden; padding: 6px 9px; border-radius: 11px; background: rgb(255 255 255 / .12); }
-.glance h2 { font-size: 11px; line-height: 14px; font-weight: 500; color: #d9ccff; }
-.glance .say { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; word-break: keep-all; font-weight: 600; }
-/* Korean and its English each have a place of their own, so a long line never pushes its meaning out */
-.glance .say:has(b) { display: block; }
-.glance .say :is(b, span) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; word-break: break-all; }
-.glance .say span { font-weight: 400; }
-.glance[data-size=medium] .say { font-size: 12.5px; line-height: 15px; }
-.glance[data-size=small] { display: flex; flex-direction: column; gap: 8px; }
-.glance[data-size=small] .top { flex-direction: column; gap: 1px; }
-.glance[data-size=small] .block { flex: 1; padding: 7px 10px; }
-.glance[data-size=small] .say { font-size: 14px; line-height: 17px; -webkit-line-clamp: 3; }
-.glance[data-size=large] { gap: 10px; padding: 16px; }
-.glance[data-size=large] .top { font-size: 14px; padding-bottom: 2px; }
-.glance[data-size=large] .block { padding: 12px; border-radius: 14px; }
-.glance[data-size=large] h2 { font-size: 12px; line-height: 16px; margin-bottom: 6px; }
-.glance[data-size=large] .say { font-size: 16px; line-height: 20px; -webkit-line-clamp: 4; }
-.glance[data-size=large] .say b { font-size: 19px; line-height: 24px; }
-.glance[data-size=large] .say :is(b, span) { -webkit-line-clamp: 2; word-break: keep-all; }
-.glance[data-state=failed] .block { grid-area: 2 / 1 / -1 / -1; }
+.glance .top { flex: none; display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.glance .top > span { min-width: 0; }
+.glance h2 { flex: none; font-size: 11px; line-height: 14px; font-weight: 500; color: #cbbba4; white-space: nowrap; }
+/* Fit in Widget.tsx measures these boxes and picks a wording that fits, so nothing is ever cut off here */
+.glance .say { flex: 1; min-height: 0; overflow: hidden; word-break: keep-all; font-weight: 600; }
+.glance :is(.say, h2, .one, .top span) > * { display: block; }
+.glance .say b + span { font-weight: 400; }
+.glance .go { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+.glance .go .say { font-size: max(12px, 20px * var(--k, 1)); line-height: 1.15; font-weight: 700; text-wrap: balance; }
+.glance .over { flex: none; display: flex; align-items: center; gap: 8px; }
+.glance .over h2 { flex: 1; min-width: 0; }
+/* The time since the last lesson */
+.glance .pill { flex: none; padding: 1px 8px; border-radius: 9px; font-size: 11px; line-height: 14px; white-space: nowrap; background: rgb(247 238 221 / .12); }
+.glance [data-warmth=some] { color: var(--amber); }
+.glance [data-warmth=long] { color: #ff9c8a; }
+.glance .pill[data-warmth=some] { background: rgb(246 189 91 / .17); }
+.glance .pill[data-warmth=long] { background: rgb(226 74 56 / .24); }
+/* Stamps */
+.glance .row { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.glance .album { flex: none; display: grid; grid-template-columns: repeat(7, var(--s)); gap: 6px; }
+.glance .stamp { flex: none; display: grid; place-items: center; width: var(--s); height: var(--s); border-radius: 50%; font: 800 max(11px, var(--s) * .54)/1 "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif; }
+.glance .stamp[data-k=on] { color: #fff4e2; background: #c23a2b; box-shadow: inset 0 0 0 calc(var(--s) * .06) #c23a2b, inset 0 0 0 calc(var(--s) * .1) rgb(255 244 226 / .55); transform: rotate(-9deg); }
+.glance .stamp[data-k=on]:nth-child(3n) { transform: rotate(7deg); }
+.glance .stamp[data-k=on]:nth-child(4n + 1) { transform: rotate(-16deg); }
+.glance .stamp[data-k=today] { color: var(--amber); border: 1.5px dashed var(--amber); }
+.glance .stamp[data-k=off]::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: rgb(247 238 221 / .28); }
+.glance .key { display: flex; justify-content: space-between; font-size: 11px; color: #cbbba4; white-space: nowrap; }
+.glance .quiet { flex: none; height: 15px; overflow: hidden; white-space: nowrap; font-size: 11.5px; line-height: 15px; color: #cbbba4; }
+.glance .quiet b + span { margin-left: 6px; }
+.glance .block { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; padding: 6px 9px; border-radius: 12px; background: rgb(247 238 221 / .09); }
+.glance .key .open { margin-left: auto; }
+/* Small */
+.glance[data-size=small] { --s: 42px; gap: 4px; padding: 13px; }
+.glance[data-size=small] .top { color: #cbbba4; }
+.glance[data-size=small] .go { gap: 0; }
+.glance[data-size=small] .go .say { font-size: max(12px, 16px * var(--k, 1)); }
+.glance[data-size=small] .side { flex: 1; min-width: 0; font-size: 11px; line-height: 13px; }
+.glance .one { overflow: hidden; white-space: nowrap; }
+/* Large */
+.glance[data-size=large] { --s: 32px; gap: 9px; padding: 17px; }
+.glance[data-size=large] .top { font-size: 14px; line-height: 18px; }
+.glance[data-size=large] .go { gap: 4px; }
+.glance[data-size=large] .go .say { font-size: max(15px, 27px * var(--k, 1)); }
+.glance[data-size=large] .row { flex-direction: column; align-items: stretch; gap: 5px; }
+.glance[data-size=large] .album { justify-content: space-between; }
+.glance .two { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; height: 64px; }
+.glance .two .say { font-size: max(11.5px, 14px * var(--k, 1)); line-height: 1.2; }
+@media (max-height: 150px) { .glance[data-size=medium] { --s: 22px; gap: 4px; padding: 12px 14px; } }
+@media (max-width: 335px) { .glance[data-size=medium] { --s: 21px; } .glance[data-size=medium] .album { gap: 5px; } }
+@media (max-width: 150px) { .glance[data-size=small] { --s: 38px; padding: 12px 13px; } }
+@media (min-height: 350px) { .glance[data-size=large] .two { height: 76px; } }
+@media (max-width: 335px) { .glance[data-size=large] { --s: 28px; gap: 7px; } }
+.glance[data-state=failed] .block { flex: 1; }
