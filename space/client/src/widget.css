@@ -1,0 +1,25 @@
+/* The home-screen widget. Dark violet in both looks. Sizes in px: small is about 168 x 168, medium 360 x 168, large 360 x 360. */
+html[data-view=widget], html[data-view=widget] body { background: #1c1236; }
+.glance { position: fixed; inset: 0; box-sizing: border-box; display: grid; gap: 6px; padding: 12px; grid-template: auto 1fr 1fr / 1fr 1fr; color: #fff; background: linear-gradient(145deg, #3b2470, #1c1236 75%); font: 13px/1.25 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+.glance * { box-sizing: border-box; margin: 0; }
+.glance .top { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; padding: 0 2px; font-size: 12px; white-space: nowrap; }
+.glance .block { min-width: 0; min-height: 0; overflow: hidden; padding: 6px 9px; border-radius: 11px; background: rgb(255 255 255 / .12); }
+.glance h2 { font-size: 10.5px; line-height: 14px; font-weight: 500; color: #d9ccff; }
+.glance .say { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; word-break: keep-all; font-weight: 600; }
+/* Korean and its English each have a place of their own, so a long line never pushes its meaning out */
+.glance .say:has(b) { display: block; }
+.glance .say :is(b, span) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; word-break: break-all; }
+.glance .say span { font-weight: 400; }
+.glance[data-size=medium] .say { font-size: 12.5px; line-height: 15px; }
+.glance[data-size=small] { display: flex; flex-direction: column; gap: 8px; }
+.glance[data-size=small] .top { flex-direction: column; gap: 1px; }
+.glance[data-size=small] .block { flex: 1; padding: 7px 10px; }
+.glance[data-size=small] .say { font-size: 14px; line-height: 17px; -webkit-line-clamp: 3; }
+.glance[data-size=large] { gap: 10px; padding: 16px; }
+.glance[data-size=large] .top { font-size: 14px; padding-bottom: 2px; }
+.glance[data-size=large] .block { padding: 12px; border-radius: 14px; }
+.glance[data-size=large] h2 { font-size: 12px; line-height: 16px; margin-bottom: 6px; }
+.glance[data-size=large] .say { font-size: 16px; line-height: 20px; -webkit-line-clamp: 4; }
+.glance[data-size=large] .say b { font-size: 19px; line-height: 24px; }
+.glance[data-size=large] .say :is(b, span) { -webkit-line-clamp: 2; word-break: keep-all; }
+.glance[data-state=failed] .block { grid-area: 2 / 1 / -1 / -1; }

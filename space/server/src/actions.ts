@@ -10,6 +10,7 @@ import { argueIt, argueKey, Argument, Brief, briefIt, briefKey, Criterion, HANDI
 import { TRIAL } from "./trial";
 import { LESSONS, report } from "./facts";
 import { findWords } from "./dictionary";
+import { glance } from "./glance";
 import { Line, READ_DAILY, readLines } from "./reader";
 import { lookOnline } from "./search";
 import { REPORT_DAILY, writeReport } from "./report";
@@ -58,7 +59,7 @@ async function acceptedAnswers(db: Db): Promise<{ question: string; answer: stri
 }
 const VOICE = "course.voice"; // the recorded lines: id and size
 // What Muse can bring while the app is open. An open page hears of it (tellPages) and reads it with news
-const NEWS_KEYS = ["course.marks", "course.extra", "course.trips", "course.reports"];
+const NEWS_KEYS = ["course.marks", "course.extra", "course.trips", "course.reports"], GLANCE_KEYS = ["course.progress", "course.writing", "course.handin", "course.marks", "course.reports"];
 const tellPages = (ctx: { invalidateQueries: () => void }) => { try { ctx.invalidateQueries(); } catch { /* what was saved stays saved, and a page looks by itself when it is opened again */ } };
 const CLIP = /^gp-[0-9a-z]{4,14}$/, WANTED = "course.voicewanted", VOICE_BATCH = 40, VOICE_TRIES = 2; // lines in one recording run, and how often a line is tried in a week: the speech tool refuses a few words every time
 type Wanted = { text: string; at: number; task?: string | null; start?: string; failed?: boolean | null; done?: number | null; tries?: number };
@@ -135,6 +136,16 @@ export const Actions = {
       const had = await values(dbOf(ctx), NEWS_KEYS);
       return { values: Object.fromEntries(NEWS_KEYS.map((k) => [k, had[k] ?? null])) };
     },
+  }),
+
+  glance: defineAction({
+    description: "What the home-screen widget shows, worked out from the saved data as the app does it: where the course goes on, how many words are due, a word that keeps being missed, the one thing that is waiting, and how many kept show lines are due today. zone: the learner's time zone, such as Asia/Seoul, because the server's days are UTC. No model call. Reads only.",
+    request: z.object({ zone: z.string().max(60).optional() }),
+    response: z.object({
+      go: z.object({ state: z.enum(["start", "half", "next", "done"]), topic: z.string() }), review: z.number(), missed: z.object({ ko: z.string(), en: z.string() }).nullable(),
+      waiting: z.object({ kind: z.enum(["writing", "report", "test", "line", "scene", "none"]), text: z.string(), ko: z.string().optional(), en: z.string().optional() }), lines: z.number(),
+    }),
+    async handler(ctx, { zone }) { return glance(await values(dbOf(ctx), GLANCE_KEYS), Date.now(), zone); },
   }),
 
   kv_set: defineAction({
