@@ -2,7 +2,7 @@
   "runtime": "typescript",
   "platformVersion": 33,
   "entry": "client/dist/index.html",
-  "name": "Korean Course v2.15.0",
+  "name": "Korean Course v2.16.0",
   "slug": "korean-course",
   "targets": [
     "mobile",
