@@ -7,7 +7,7 @@ Everything is in this folder: `space/` is the complete source of the Space, and 
 Good looks like this line, printed three times: by the script that places the files, by the check after the build, and in your report.
 
 ```
-IDENTICAL: version 2.16.0, 68 files. source d6bdae3bc2b19388e7ac3a485de734f94f56d87a09bd1d51e5156012dee69863
+IDENTICAL: version 2.17.0, 68 files. source 3e3fac09361dbe58f91a3ab6bd9c79eef80432d6b55d0787a60d01caf971ade1
 ```
 
 ## Get the files
@@ -23,7 +23,7 @@ Run the commands below in that folder. Keep it until the voices are in.
 2. **Create one new Space** named `Korean Course`, of the kind with its own server and database (`artifact.create_web_fullstack`), with nothing in it but the template. Declare no connectors.
 3. **Place the files:** `node scripts/place.mjs <source folder of the new Space>`. It replaces the template, keeps what your platform wrote, and must end with the `IDENTICAL` line. If it says the slug is different, follow what it prints. If you can't reach the source folder with a script, stop and tell the person.
 4. **Build it,** then run `node scripts/release.mjs check <the folder it was built from> release.json`. It must print the same line.
-5. **Check it runs.** The Space's name should be `Korean Course v2.16.0`, unless the person chose another one, which stays. If not, change the display name only. The action `status` must return `version` 2.16.0 and, before anyone opens the course, `started` false.
+5. **Check it runs.** The Space's name should be `Korean Course v2.17.0`, unless the person chose another one, which stays. If not, change the display name only. The action `status` must return `version` 2.17.0 and, before anyone opens the course, `started` false.
 6. **Tell the person it is ready** and that they can start now. Say that they need a Korean keyboard, that the voices are still coming, and, once, that "Teacher's desk" below is there if they want it. Don't set it up without their yes.
 7. **Add the voices,** if the go-ahead covers them: "Recorded voices" below. If that fails, the course still works.
 
@@ -44,7 +44,7 @@ Find where it stopped, and go on from there:
 
 1. No Space `korean-course`: "First install", from the start.
 2. The Space is there, but `status` fails or returns no version: "First install" from step 3, in the same Space.
-3. `status` returns 2.16.0: only the voices can be missing. Go to "Recorded voices", which leaves out what is stored.
+3. `status` returns 2.17.0: only the voices can be missing. Go to "Recorded voices", which leaves out what is stored.
 4. `status` returns an older version: "Update".
 
 ## Update
@@ -52,8 +52,8 @@ Find where it stopped, and go on from there:
 1. Get the newest files into a new folder. Find the Space with the slug `korean-course`. If `status` returns the version in `VERSION`, go to step 6.
 2. Run `kv_export` and save the reply to a file outside the Space, as a backup.
 3. Run `node scripts/place.mjs <source folder of that Space>`. It keeps the database, the recordings in `blobs/` and any schedules. Never create a second Space for an update, and never empty the folder yourself.
-4. Build and check as in step 4 above, and set the display name to `Korean Course v2.16.0`, unless the person chose their own. Migrations that already ran are left as they are, and new ones run by themselves.
-5. Run `status` and `kv_export` again. The version must be 2.16.0, with every key that was there before and at least as many entries in `course.log`.
+4. Build and check as in step 4 above, and set the display name to `Korean Course v2.17.0`, unless the person chose their own. Migrations that already ran are left as they are, and new ones run by themselves.
+5. Run `status` and `kv_export` again. The version must be 2.17.0, with every key that was there before and at least as many entries in `course.log`.
 6. Add the recordings that are missing: "Recorded voices" below.
 
 ## Recorded voices

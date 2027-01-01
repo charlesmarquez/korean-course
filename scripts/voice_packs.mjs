@@ -51,7 +51,7 @@ async function get(dir, { repo, have, pack: most }) {
   repo ||= spawnSync("git", ["-C", root, "remote", "get-url", "origin"], { encoding: "utf8" }).stdout?.trim(); repo = (repo || "").replace(/\.git$/, "").replace(/\/$/, "");
   if (files.length && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repo) && !process.env.VOICE_FROM) stop("This folder doesn't know the repository it came from. Add --repo https://github.com/<owner>/<name>, the link the person gave you");
   const turn = new Map(); // how far into its own list a line comes: the first packs then hold the start of the lessons, the story and the daily words alike
-  for (const f of readdirSync(join(root, "voice")).filter(f => f.endsWith(".json") && f !== "packs.json")) { const { lines } = json(join(root, "voice", f)); [...lines].sort((a, b) => a.unit - b.unit).forEach((l, i) => turn.set(l.id, Math.min(turn.get(l.id) ?? 1, i / lines.length))); }
+  for (const f of readdirSync(join(root, "voice")).filter(f => f.endsWith(".json") && f !== "packs.json" && !f.startsWith("new-"))) { const { lines } = json(join(root, "voice", f)); [...lines].sort((a, b) => a.unit - b.unit).forEach((l, i) => turn.set(l.id, Math.min(turn.get(l.id) ?? 1, i / lines.length))); }
   mkdirSync(dir, { recursive: true }); readdirSync(dir).filter(f => /^pack-\d+\.bin$/.test(f)).forEach(f => rmSync(join(dir, f)));
   const clips = [], bad = []; let past = 0; const good = (b, f) => b.length === f.size && sha(b) === f.sha256;
   for (const f of files) {
